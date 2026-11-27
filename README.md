@@ -1,3 +1,31 @@
-# eBookAudioReader
+# eBookAudioReader – P0
+Natywny prototyp Android (API 29+), w całości offline, bez uprawnienia INTERNET.
+Wersja 0.1.0-p0. Nie wymaga komputera do używania.
 
-Offline Android reader. P0: native text layout and camera-cutout wrapping. Audiobook integration is deferred.
+## Testowanie
+GitHub Actions → Build Android APK → przebieg → Artifacts → eBookAudioReader-P0-debug.
+Rozpakuj ZIP i zainstaluj app-debug.apk. Jest to testowy APK podpisany kluczem debug.
+Po uruchomieniu dostępny jest tekst demonstracyjny. Dotknij środka ekranu, by otworzyć menu.
+Lewa/prawa część ekranu lub gest poziomy: poprzednia/następna strona.
+Przytrzymanie słowa wyświetla jego zakres UTF-16 (przygotowanie do synchronizacji).
+W menu można otworzyć lokalny TXT UTF-8 (do 8 MiB), zmienić profil, ustawić symulowany otwór.
+Trzy niezależne edytowalne profile zapisują kolor tła, szarość fontu, rozmiar, odstępy liter/słów,
+interlinię, cztery marginesy, odstęp od aparatu i opcjonalne justowanie.
+Tekst i pozycja ostatniej książki pozostają w pamięci prywatnej aplikacji.
+
+## Architektura
+- Slots: odejmowanie geometrii wycięć od każdego wiersza; testy jednostkowe.
+- ReaderView: natywny Canvas/TextPaint, ICU BreakIterator (PL), zakresy tekstu niezależne od stronicowania.
+- Profile: ustawienia lokalne.
+- MainActivity: import przez Storage Access Framework, menu, zapis pozycji.
+- Wycięcie: DisplayCutout.boundingRects, pełny ekran, dwa niezależne fragmenty wiersza.
+  Prostokąt ograniczający otwór + konfigurowalny odstęp; symulacja centralnego otworu.
+- Późniejsze formaty i audiobook: osobny model książki, stałe identyfikatory/offsety, WhisperLive.
+
+## Ograniczenia P0
+TXT UTF-8, jeden dokument, tekst LTR (polski), trzy profile. Brak automatycznego dzielenia
+wyrazów według słownika, formatowania EPUB, ilustracji, biblioteki i audio. Justowanie ograniczone
+do dodatkowych odstępów między słowami. Powrót do poprzedniej strony po zmianie układu
+rekonstruuje strony z ograniczonego fragmentu tekstu; nie gwarantuje identycznego podziału.
+Geometria rzeczywistego wycięcia, jakość typografii i stronicowanie wymagają testu na telefonie.
+Nie dodano zewnętrznych silników czytnika ani nie wybrano licencji projektu.
