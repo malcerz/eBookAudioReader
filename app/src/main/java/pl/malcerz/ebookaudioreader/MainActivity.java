@@ -29,11 +29,16 @@ public final class MainActivity extends Activity implements ReaderView.Listener 
     private ReaderView reader;
     private int active;
     private boolean simulate, loading;
-    private static final String DEMO=("To jest przykładowy tekst, który powinien opływać wycięcie aparatu w ekranie. "
+    private static final String DEMO=repeatDemo("To jest przykładowy tekst, który powinien opływać wycięcie aparatu w ekranie. "
         +"Po lewej i po prawej stronie otworu pozostają niezależne fragmenty tego samego wiersza. "
         +"Kolejne wiersze wykorzystują całą dostępną szerokość. Zażółć gęślą jaźń.\n\n"
         +"Dotknij prawej lub lewej części ekranu, aby zmienić stronę. Dotknij środka, aby otworzyć menu. "
-        +"Przytrzymaj słowo, aby zobaczyć jego pozycję w tekście.\n\n").repeat(35);
+        +"Przytrzymaj słowo, aby zobaczyć jego pozycję w tekście.\n\n");
+    private static String repeatDemo(String sample) {
+        StringBuilder b = new StringBuilder(sample.length()*35);
+        for (int i=0; i<35; i++) b.append(sample);
+        return b.toString();
+    }
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -93,7 +98,7 @@ public final class MainActivity extends Activity implements ReaderView.Listener 
                 .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString();
         if(s.startsWith("\ufeff")) s=s.substring(1);
         s=s.replace("\r\n","\n").replace('\r','\n');
-        if(s.isBlank()) throw new IOException("Plik nie zawiera tekstu.");
+        if(s.trim().isEmpty()) throw new IOException("Plik nie zawiera tekstu.");
         return s;
     }
     private void error(Exception e) {

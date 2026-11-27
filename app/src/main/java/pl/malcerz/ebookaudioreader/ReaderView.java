@@ -40,7 +40,7 @@ final class ReaderView extends View {
     private String text = "";
     private int anchor;
     private Profile profile;
-    private Page page = new Page(0, List.of());
+    private Page page = new Page(0, java.util.Collections.emptyList());
     private boolean dirty = true, simulate;
 
     ReaderView(Context context, Listener listener) {
