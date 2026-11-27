@@ -3,8 +3,8 @@ Natywny prototyp Android (API 29+), w całości offline, bez uprawnienia INTERNE
 Wersja 0.1.0-p0. Nie wymaga komputera do używania.
 
 ## Testowanie
-GitHub Actions → Build Android APK → przebieg → Artifacts → eBookAudioReader-P0-debug.
-Rozpakuj ZIP i zainstaluj app-debug.apk. Jest to testowy APK podpisany kluczem debug.
+GitHub Releases → najnowszy udany prerelease P0 → eBookAudioReader-P0-debug.apk.
+APK jest również dostępny w GitHub Actions → Build Android APK → przebieg → Artifacts. Jest to testowy APK podpisany kluczem debug.
 Po uruchomieniu dostępny jest tekst demonstracyjny. Dotknij środka ekranu, by otworzyć menu.
 Lewa/prawa część ekranu lub gest poziomy: poprzednia/następna strona.
 Przytrzymanie słowa wyświetla jego zakres UTF-16 (przygotowanie do synchronizacji).
