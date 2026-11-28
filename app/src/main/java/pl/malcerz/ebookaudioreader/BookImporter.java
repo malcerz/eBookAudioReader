@@ -13,13 +13,17 @@ import org.jsoup.parser.Parser;
 final class BookImporter {
     static final int MAX_FILE=64*1024*1024, MAX_TEXT=16*1024*1024;
     private static final int MAX_EXPANDED=64*1024*1024;
-    static String read(File file,String name) throws IOException {
+    static String read(File file,String name) throws IOException { return readBook(file,name).text(); }
+    static BookPages.Book readBook(File file,String name) throws IOException {
         String lower=name.toLowerCase(Locale.ROOT);
         byte[] sig=new byte[4];
         try(InputStream in=new FileInputStream(file)) { if(in.read(sig)<0) throw new IOException("Pusty plik."); }
         String text;
-        if(sig[0]=='P' && sig[1]=='K') text=epub(file);
-        else if(lower.endsWith(".mobi") || lower.endsWith(".prc") || mobiMagic(file)) text=MobiText.read(file);
+        List<BookPages.Mark> marks=Collections.emptyList();
+        if(sig[0]=='P' && sig[1]=='K') { BookPages.Book b=epub(file); text=b.text(); marks=b.marks(); }
+        else if(lower.endsWith(".mobi") || lower.endsWith(".prc") || mobiMagic(file)) {
+            BookPages.Book b=MobiText.readBook(file); text=b.text(); marks=b.marks();
+        }
         else if(lower.endsWith(".epub")) throw new IOException("Niepoprawny plik EPUB.");
         else if(lower.endsWith(".txt") || lower.isEmpty()) {
             try { text=StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
@@ -30,7 +34,7 @@ final class BookImporter {
         text=text.replace("\r\n","\n").replace('\r','\n');
         if(text.trim().isEmpty()) throw new IOException("Książka nie zawiera tekstu.");
         if(text.getBytes(StandardCharsets.UTF_8).length>MAX_TEXT) throw new IOException("Tekst przekracza 16 MiB.");
-        return text;
+        return new BookPages.Book(text,BookPages.normalize(marks,text.length()));
     }
     private static boolean mobiMagic(File file) throws IOException {
         if(file.length()<68) return false;
@@ -75,7 +79,7 @@ final class BookImporter {
         }
         return out;
     }
-    private static String epub(File f) throws IOException {
+    private static BookPages.Book epub(File f) throws IOException {
         try(ZipFile z=new ZipFile(f)) {
             int[] budget={0};
             Document container=xml(entry(z,"META-INF/container.xml",budget));
@@ -87,7 +91,28 @@ final class BookImporter {
             if(manifests.isEmpty()||spines.isEmpty()) throw new IOException("Brak spisu treści EPUB.");
             Map<String,Element> items=new HashMap<>();
             for(Element item:tags(manifests.get(0),"item")) items.put(item.attr("id"),item);
+            Map<String,String> labels=new LinkedHashMap<>();
+            // EPUB 3 navigation page-list, EPUB 2 NCX pageList, not the chapter TOC.
+            for(Element item:items.values()) {
+                String mime=item.attr("media-type");
+                boolean nav=hasToken(item.attr("properties"),"nav");
+                if(!nav&&!mime.equals("application/x-dtbncx+xml"))continue;
+                String navPath=resolve(opf,item.attr("href"));
+                try {
+                    byte[] data=entry(z,navPath,budget);
+                    Document doc=nav?Jsoup.parse(new ByteArrayInputStream(data),null,""):xml(data);
+                    if(nav) for(Element el:tags(doc,"nav")) {
+                        if(!hasToken(el.attr("epub:type"),"page-list")&&!hasToken(el.attr("role"),"doc-pagelist"))continue;
+                        for(Element a:tags(el,"a")) addPageRef(labels,navPath,a.attr("href"),a.text());
+                    } else for(Element list:tags(doc,"pageList")) for(Element target:tags(list,"pageTarget")) {
+                        List<Element> content=tags(target,"content"),label=tags(target,"navLabel");
+                        if(!content.isEmpty())addPageRef(labels,navPath,content.get(0).attr("src"),
+                            label.isEmpty()?target.attr("value"):label.get(0).text());
+                    }
+                }catch(IOException ignored){ /* optional metadata must not prevent reading */ }
+            }
             StringBuilder result=new StringBuilder();
+            ArrayList<BookPages.Mark> marks=new ArrayList<>();
             for(Element ref:tags(spines.get(0),"itemref")) {
                 if("no".equalsIgnoreCase(ref.attr("linear"))) continue;
                 Element item=items.get(ref.attr("idref"));
@@ -96,9 +121,17 @@ final class BookImporter {
                 if(!mime.equals("application/xhtml+xml")&&!mime.equals("text/html")) continue;
                 String path=resolve(opf,item.attr("href"));
                 Document html=Jsoup.parse(new ByteArrayInputStream(entry(z,path,budget)),null,"");
-                appendChapter(result,htmlText(html));
+                Map<String,String> local=new HashMap<>();
+                String prefix=path+"#";
+                for(Map.Entry<String,String> e:labels.entrySet())if(e.getKey().startsWith(prefix))local.put(e.getKey().substring(prefix.length()),e.getValue());
+                BookPages.Book chapter=extract(html,local);
+                int base=result.length()+(result.length()>0?2:0);
+                if(!chapter.text().isEmpty()){
+                    appendChapter(result,chapter.text());
+                    for(BookPages.Mark mark:chapter.marks())marks.add(new BookPages.Mark(base+mark.offset(),mark.label()));
+                }
             }
-            return result.toString();
+            return new BookPages.Book(result.toString(),BookPages.normalize(marks,result.length()));
         }
     }
     private static void appendChapter(StringBuilder result,String chapter) throws IOException {
@@ -107,13 +140,36 @@ final class BookImporter {
         if(result.length()>0) result.append("\n\n");
         result.append(chapter);
     }
-    static String htmlText(String html) throws IOException { return htmlText(Jsoup.parse(html)); }
+    private static boolean hasToken(String value,String token){
+        for(String t:value.split("\\s+"))if(t.equals(token))return true;return false;
+    }
+    private static void addPageRef(Map<String,String> out,String base,String href,String label) throws IOException {
+        if(href.isEmpty()||label.trim().isEmpty()||out.size()>=200000)return;
+        try{
+            URI u=new URI(href.replace(" ","%20"));
+            if(u.isAbsolute()||u.getRawAuthority()!=null)return;
+            String path=u.getPath().isEmpty()?base:resolve(base,href);
+            out.put(path+"#"+(u.getFragment()==null?"":u.getFragment()),label.trim());
+        }catch(java.net.URISyntaxException ignored){}
+    }
+    static String htmlText(String html) throws IOException { return htmlBook(html).text(); }
+    static BookPages.Book htmlBook(String html) throws IOException { return extract(Jsoup.parse(html),Collections.emptyMap()); }
+    private static String pageLabel(Element e) {
+        if(!hasToken(e.attr("epub:type"),"pagebreak")&&!hasToken(e.attr("role"),"doc-pagebreak"))return "";
+        for(String value:new String[]{e.attr("aria-label"),e.attr("title"),e.text()}){
+            String v=value.trim();
+            if(v.matches("(?i)(?:page|strona|str\\.?)?\\s*(?:[0-9]+|[ivxlcdm]+)"))return v.replaceFirst("(?i)^(?:page|strona|str\\.?)\\s*","");
+        }
+        return "";
+    }
     private static final Set<String> BLOCK=new HashSet<>(Arrays.asList(
         "p","div","section","article","aside","blockquote","h1","h2","h3","h4","h5","h6",
         "li","ul","ol","dt","dd","table","tr","figure","figcaption","pre","hr","mbp:pagebreak"));
     private static final Set<String> SKIP=new HashSet<>(Arrays.asList("script","style","head","noscript","svg","math","iframe","object","template"));
-    private static String htmlText(Document doc) throws IOException {
+    private static BookPages.Book extract(Document doc,Map<String,String> labels) throws IOException {
         StringBuilder out=new StringBuilder();
+        ArrayList<BookPages.Mark> marks=new ArrayList<>();
+        if(labels.containsKey(""))marks.add(new BookPages.Mark(0,labels.get("")));
         // Iterative traversal avoids recursion on malformed, deeply nested books.
         Element body=doc.body();
         org.jsoup.select.NodeTraversor.traverse(new org.jsoup.select.NodeVisitor() {
@@ -121,8 +177,12 @@ final class BookImporter {
             @Override public void head(Node node,int depth) {
                 if(node instanceof Element) {
                     Element e=(Element)node;
-                    if(ignored>0||SKIP.contains(e.normalName())||e.hasAttr("hidden")) { ignored++; return; }
+                    if(ignored>0||SKIP.contains(e.normalName())) { ignored++; return; }
                     if(BLOCK.contains(e.normalName())) newline(out,2);
+                    String inline=pageLabel(e), label=labels.get(e.id());
+                    if(label==null||e.id().isEmpty())label=inline;
+                    if(!label.isEmpty()&&marks.size()<200000)marks.add(new BookPages.Mark(out.length(),label));
+                    if(e.hasAttr("hidden")||!inline.isEmpty()){ignored++;return;}
                     if(e.normalName().equals("br")) newline(out,1);
                 } else if(ignored==0 && node instanceof TextNode) {
                     String value=((TextNode)node).getWholeText();
@@ -147,7 +207,10 @@ final class BookImporter {
             }
         },body);
         if(out.length()>MAX_TEXT) throw new IOException("Zbyt długi tekst HTML.");
-        return out.toString().trim();
+        String raw=out.toString();int first=0;while(first<raw.length()&&raw.charAt(first)<=32)first++;
+        String cleaned=raw.trim();ArrayList<BookPages.Mark> adjusted=new ArrayList<>();
+        for(BookPages.Mark mark:marks)adjusted.add(new BookPages.Mark(Math.max(0,mark.offset()-first),mark.label()));
+        return new BookPages.Book(cleaned,BookPages.normalize(adjusted,cleaned.length()));
     }
     private static void newline(StringBuilder s,int n) {
         while(s.length()>0&&s.charAt(s.length()-1)==' ') s.setLength(s.length()-1);

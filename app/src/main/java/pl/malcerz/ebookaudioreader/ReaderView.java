@@ -24,6 +24,7 @@ final class ReaderView extends View {
         void menu();
         void position(int offset);
         void word(String word, int start, int end);
+        void paginationChanged();
     }
     private record Run(int start, int end, float left, float right, float baseline,
                        float top, float bottom, float extra, boolean hyphen) {}
@@ -44,6 +45,12 @@ final class ReaderView extends View {
     private String text = "";
     private int anchor;
     private int matchStart=-1,matchEnd=-1;
+    private List<BookPages.Mark> publisherPages=java.util.Collections.emptyList();
+    private final ArrayList<Integer> screenStarts=new ArrayList<>();
+    private int referenceWidth,referenceHeight;
+    private List<Slots.Hole> referenceHoles=java.util.Collections.emptyList();
+    private boolean indexComplete;
+    private final Runnable indexTask=this::indexSlice;
     private Profile profile;
     private Page page = new Page(0, java.util.Collections.emptyList(),java.util.Collections.emptyList(),0);
     private final ArrayList<Strip> strips=new ArrayList<>();
@@ -86,17 +93,69 @@ final class ReaderView extends View {
     }
 
     float dp(float v) { return v * getResources().getDisplayMetrics().density; }
-    void setBook(String value, int offset) {
+    void setBook(String value,int offset) {setBook(value,offset,java.util.Collections.emptyList());}
+    void setBook(String value, int offset,List<BookPages.Mark> marks) {
+        publisherPages=BookPages.normalize(marks,value.length());
         text = value;
         matchStart=matchEnd=-1;
         breaks.setText(text); graphemes.setText(text); words.setText(text);
         anchor = Math.max(0, Math.min(offset, Math.max(0, text.length()-1)));
         if (anchor > 0 && !graphemes.isBoundary(anchor)) anchor = graphemes.preceding(anchor);
         history.clear();
-        changed();
+        changed();resetPageIndex();
     }
     int getAnchor() { return anchor; }
     int length() { return text.length(); }
+    boolean hasPublisherPages(){return !publisherPages.isEmpty();}
+    String pageLabel(){
+        if(hasPublisherPages()){
+            int i=BookPages.floor(publisherPages,anchor);
+            return i<0?"—":publisherPages.get(i).label();
+        }
+        int i=java.util.Collections.binarySearch(screenStarts,anchor);
+        if(i<0)i=-i-2;
+        if(i>=0&&!indexComplete&&i==screenStarts.size()-1&&anchor>screenStarts.get(i))return "…";
+        return i<0?"…":Integer.toString(i+1)+(indexComplete?"/"+screenStarts.size():"/…");
+    }
+    String pageHint(){
+        return hasPublisherPages()?"Numer strony wydawcy":"Strony ekranowe: "+(indexComplete?Integer.toString(screenStarts.size()):"obliczanie…");
+    }
+    boolean jumpPage(String label){
+        int target=-1;
+        if(hasPublisherPages())target=BookPages.byLabel(publisherPages,label);
+        else try{
+            int n=Integer.parseInt(label.trim());
+            if(n>=1&&n<=screenStarts.size())target=screenStarts.get(n-1);
+        }catch(NumberFormatException ignored){}
+        if(target<0)return false;
+        matchStart=matchEnd=-1;jumpTo(target);return true;
+    }
+    void setPageReference(int width,int height,List<Slots.Hole> holes){
+        if(width<=0||height<=0)return;
+        if(width==referenceWidth&&height==referenceHeight&&holes.equals(referenceHoles))return;
+        referenceWidth=width;referenceHeight=height;referenceHoles=new ArrayList<>(holes);resetPageIndex();
+    }
+    private void resetPageIndex(){
+        removeCallbacks(indexTask);screenStarts.clear();indexComplete=false;
+        if(hasPublisherPages()||referenceWidth<=0||referenceHeight<=0||profile==null||text.isEmpty()){
+            listener.paginationChanged();return;
+        }
+        screenStarts.add(0);post(indexTask);listener.paginationChanged();
+    }
+    private void indexSlice(){
+        if(indexComplete||screenStarts.isEmpty()||hasPublisherPages())return;
+        long deadline=android.os.SystemClock.uptimeMillis()+8;
+        do{
+            int start=screenStarts.get(screenStarts.size()-1);
+            Page p=layout(start,text.length(),true,referenceWidth,referenceHeight,referenceHoles);
+            if(p.end()<=start){indexComplete=true;break;}
+            if(p.end()>=text.length()){indexComplete=true;break;}
+            screenStarts.add(p.end());
+        }while(android.os.SystemClock.uptimeMillis()<deadline);
+        listener.paginationChanged();
+        if(!indexComplete)postDelayed(indexTask,16);
+    }
+    @Override protected void onDetachedFromWindow(){removeCallbacks(indexTask);super.onDetachedFromWindow();}
     double progressPercent() {
         return text.isEmpty()?0:100.0*anchor/text.length();
     }
@@ -136,8 +195,8 @@ final class ReaderView extends View {
         }
         jumpTo(target);
     }
-    void setProfile(Profile p) { profile = p; history.clear(); changed(); }
-    void setSimulate(boolean value) { simulate = value; history.clear(); changed(); }
+    void setProfile(Profile p) { profile = p; history.clear(); changed(); resetPageIndex(); }
+    void setSimulate(boolean value) { simulate = value; history.clear(); changed(); resetPageIndex(); }
     private void changed() { dragging=false; strips.clear(); dirty = true; invalidate(); }
 
     private void updateCutout(WindowInsets insets) {
@@ -239,18 +298,25 @@ final class ReaderView extends View {
 
     private Page layout(int start) { return layout(start,text.length(),true); }
     private Page layout(int start,int limit,boolean useHoles) {
+        return layout(start,limit,useHoles,getWidth(),getHeight(),actual);
+    }
+    private Page layout(int start,int limit,boolean useHoles,int width,int height,List<Slots.Hole> rawHoles) {
         List<Run> runs = new ArrayList<>();
         List<Row> rows = new ArrayList<>();
-        if(profile==null || getWidth()==0 || getHeight()==0) return new Page(start,runs,rows,0);
+        if(profile==null || width==0 || height==0) return new Page(start,runs,rows,0);
         configure();
         Paint.FontMetrics fm=paint.getFontMetrics();
         float glyphHeight=fm.bottom-fm.top;
         float step=Math.max(glyphHeight,(fm.descent-fm.ascent)*profile.line);
-        float left=Math.min(dp(profile.left),getWidth()*.35f);
-        float right=getWidth()-Math.min(dp(profile.right),getWidth()*.35f);
-        float top=Math.min(dp(profile.top),getHeight()*.25f);
-        float bottom=getHeight()-Math.min(dp(profile.bottom),getHeight()*.25f);
-        List<Slots.Hole> holes=useHoles?holes():java.util.Collections.emptyList();
+        float left=Math.min(dp(profile.left),width*.35f);
+        float right=width-Math.min(dp(profile.right),getWidth()*.35f);
+        float top=Math.min(dp(profile.top),height*.25f);
+        float bottom=height-Math.min(dp(profile.bottom),getHeight()*.25f);
+        List<Slots.Hole> holes=new ArrayList<>();
+        if(useHoles){
+            for(Slots.Hole h:rawHoles)holes.add(h.scaled(profile.cutoutScale/100f));
+            if(simulate)holes.add(new Slots.Hole(width/2f-dp(13),0,width/2f+dp(13),dp(26),true).scaled(profile.cutoutScale/100f));
+        }
         int pos=start;
         for(float y=top; y+glyphHeight<=bottom+.01f && pos<limit; y+=step) {
             rows.add(new Row(pos,y-top));

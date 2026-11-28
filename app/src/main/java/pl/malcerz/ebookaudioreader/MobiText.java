@@ -30,7 +30,8 @@ final class MobiText {
         if(n<0||n>=offsets.length-1) throw bad();
         return Arrays.copyOfRange(all,offsets[n],offsets[n+1]);
     }
-    static String read(File file) throws IOException {
+    static String read(File file) throws IOException {return readBook(file).text();}
+    static BookPages.Book readBook(File file) throws IOException {
         byte[] all=java.nio.file.Files.readAllBytes(file.toPath());
         if(!magic(all,60,"BOOKMOBI")) throw bad();
         int n=u16(all,76);
@@ -65,7 +66,7 @@ final class MobiText {
         Charset charset;
         try { charset=code==65001?StandardCharsets.UTF_8:Charset.forName("windows-"+code); }
         catch(IllegalArgumentException ex) { throw new IOException("Nieobsługiwane kodowanie MOBI: "+code); }
-        return BookImporter.htmlText(new String(result,charset));
+        return BookImporter.htmlBook(new String(result,charset));
     }
     static byte[] strip(byte[] a,int flags) throws IOException {
         int end=a.length;

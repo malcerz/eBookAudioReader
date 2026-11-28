@@ -79,11 +79,13 @@ public final class MainActivity extends Activity implements ReaderView.Listener 
                 LinearLayout.LayoutParams.MATCH_PARENT,Math.round(reader.dp(56))));
         root.setOnApplyWindowInsetsListener((v,insets)->{
             applyInsets(insets);
+            root.post(this::updatePageReference);
             return insets;
         });
         getWindow().setStatusBarColor(Color.TRANSPARENT);
         getWindow().setNavigationBarColor(Color.TRANSPARENT);
         if(Build.VERSION.SDK_INT>=29) getWindow().setNavigationBarContrastEnforced(true);
+        root.addOnLayoutChangeListener((v,l,t,rr,b,ol,ot,orr,ob)->updatePageReference());
         setContentView(root);
         reader.setProfile(Profile.load(prefs,active));
         reader.setSimulate(simulate);
@@ -110,12 +112,13 @@ public final class MainActivity extends Activity implements ReaderView.Listener 
         if(progress) {
             progressLabel=new TextView(this);
             progressLabel.setTextColor(0xff222222);
-            progressLabel.setTextSize(11);
+            progressLabel.setTextSize(10);
+            progressLabel.setMaxLines(2);
             progressLabel.setGravity(android.view.Gravity.CENTER);
             progressLabel.setIncludeFontPadding(false);
             progressLabel.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             cell.addView(progressLabel,new LinearLayout.LayoutParams(-1,-2));
-            progressLabel.setText("0,0%");
+            progressLabel.setText("0,0%\nstr. …");
         }
         cell.setOnClickListener(v->action.run());
         if(longAction!=null) cell.setOnLongClickListener(v->{longAction.run();return true;});
@@ -124,8 +127,25 @@ public final class MainActivity extends Activity implements ReaderView.Listener 
     private void updateProgress() {
         if(progressLabel==null||reader==null) return;
         String value=String.format(new Locale("pl"),"%.1f%%",reader.progressPercent());
-        progressLabel.setText(value);
-        ((View)progressLabel.getParent()).setContentDescription("Przejdź do pozycji. Postęp "+value);
+        String page=reader.pageLabel();
+        progressLabel.setText(value+"\nstr. "+page);
+        ((View)progressLabel.getParent()).setContentDescription("Przejdź do pozycji. Postęp "+value+", strona "+page);
+    }
+    @Override public void paginationChanged(){updateProgress();}
+    private void updatePageReference(){
+        if(root==null||reader==null)return;
+        android.view.WindowInsets insets=root.getRootWindowInsets();
+        java.util.ArrayList<Slots.Hole> holes=new java.util.ArrayList<>();
+        android.view.DisplayCutout cutout=insets==null?null:insets.getDisplayCutout();
+        int[] loc=new int[2];root.getLocationOnScreen(loc);
+        if(cutout!=null)for(android.graphics.Rect rect:cutout.getBoundingRects()){
+            boolean round=rect.width()>0&&rect.height()>0
+              &&rect.width()<=rect.height()*1.7f&&rect.height()<=rect.width()*1.7f
+              &&(rect.left>0&&rect.right<getResources().getDisplayMetrics().widthPixels
+                ||rect.top>0&&rect.bottom<getResources().getDisplayMetrics().heightPixels);
+            holes.add(new Slots.Hole(rect.left-loc[0],rect.top-loc[1],rect.right-loc[0],rect.bottom-loc[1],round));
+        }
+        reader.setPageReference(root.getWidth(),root.getHeight(),holes);
     }
     private void changeFont(int delta) {
         if(loading) return;
@@ -149,6 +169,11 @@ public final class MainActivity extends Activity implements ReaderView.Listener 
         SeekBar seek=new SeekBar(this);seek.setMax(1000);
         seek.setProgress((int)Math.round(reader.progressPercent()*10));
         panel.addView(seek);
+        TextView pageHint=new TextView(this);pageHint.setText(reader.pageHint());panel.addView(pageHint);
+        EditText pageInput=new EditText(this);pageInput.setSingleLine(true);pageInput.setHint("Numer strony");
+        pageInput.setInputType(reader.hasPublisherPages()?android.text.InputType.TYPE_CLASS_TEXT:android.text.InputType.TYPE_CLASS_NUMBER);
+        String current=reader.pageLabel().split("/")[0];if(!current.equals("…")&&!current.equals("—"))pageInput.setText(current);
+        panel.addView(pageInput);
         final boolean[] syncing={false};
         seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             public void onProgressChanged(SeekBar s,int progress,boolean user) {
@@ -167,15 +192,20 @@ public final class MainActivity extends Activity implements ReaderView.Listener 
             public void afterTextChanged(android.text.Editable e){}
         });
         AlertDialog d=new AlertDialog.Builder(this).setTitle("Przejdź do pozycji").setView(panel)
-                .setNegativeButton("Anuluj",null).setPositiveButton("Przejdź",null).create();
-        d.setOnShowListener(v->d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(b->{
+                .setNegativeButton("Anuluj",null).setNeutralButton("Strona",null).setPositiveButton("%",null).create();
+        d.setOnShowListener(v->{
+            d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(b->{
+                if(!reader.jumpPage(pageInput.getText().toString())){pageInput.setError("Brak strony lub indeks jeszcze się oblicza");pageHint.setText(reader.pageHint());return;}
+                searchOffset=-1;controlsVisible=false;applyScreenMode();d.dismiss();
+            });
+            d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(b->{
             try {
                 double percent=Double.parseDouble(input.getText().toString().trim().replace(',','.'));
                 if(!Double.isFinite(percent)||percent<0||percent>100)throw new NumberFormatException();
                 searchOffset=-1;reader.jumpPercent(percent);
                 controlsVisible=false;applyScreenMode();d.dismiss();
             } catch(NumberFormatException ex){input.setError("Podaj liczbę od 0 do 100");}
-        }));
+        });});
         d.show();
     }
     private void searchDialog() {
@@ -259,6 +289,7 @@ public final class MainActivity extends Activity implements ReaderView.Listener 
         }
         applyInsets(root.getRootWindowInsets());
         root.requestApplyInsets();
+        root.post(this::updatePageReference);
     }
     @Override public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
@@ -282,7 +313,8 @@ public final class MainActivity extends Activity implements ReaderView.Listener 
         io.execute(() -> {
             try {
                 String s=decode(Files.readAllBytes(file.toPath()));
-                runOnUiThread(() -> { if(!isDestroyed()){ reader.setBook(s,pos); loading=false; updateProgress(); } });
+                java.util.List<BookPages.Mark> marks=BookPages.load(new File(getFilesDir(),"book.pages"),s);
+                runOnUiThread(() -> { if(!isDestroyed()){ reader.setBook(s,pos,marks); loading=false; updateProgress(); } });
             } catch(Exception e) { error(e); }
         });
     }
@@ -320,13 +352,13 @@ public final class MainActivity extends Activity implements ReaderView.Listener 
         String[] items={simulate?"Wyłącz symulację aparatu":"Włącz symulację aparatu",
                 "Wróć do tekstu testowego","Pozycja: "+reader.getAnchor()+" / "+reader.length(),
                 "Pełny ekran"};
-        new AlertDialog.Builder(this).setTitle("eBookAudioReader 0.3.1").setItems(items,(d,i)-> {
+        new AlertDialog.Builder(this).setTitle("eBookAudioReader 0.3.2").setItems(items,(d,i)-> {
             switch(i) {
                 case 0 -> { simulate=!simulate; prefs.edit().putBoolean("simulate",simulate).apply();
                     reader.setSimulate(simulate); }
                 case 1 -> new AlertDialog.Builder(this).setMessage("Zastąpić aktualny tekst przykładem?")
                     .setNegativeButton("Anuluj",null).setPositiveButton("Tak",(a,b)->{
-                        new File(getFilesDir(),"book.txt").delete(); searchOffset=-1; lastSearch=""; reader.setBook(DEMO,0); position(0);
+                        new File(getFilesDir(),"book.txt").delete(); new File(getFilesDir(),"book.pages").delete(); searchOffset=-1; lastSearch=""; reader.setBook(DEMO,0); position(0);
                         controlsVisible=false; applyScreenMode();
                     }).show();
                 case 3 -> { controlsVisible=false; applyScreenMode(); }
@@ -354,12 +386,16 @@ public final class MainActivity extends Activity implements ReaderView.Listener 
                     out.write(buf,0,n);
                 }
                 out.flush();
-                String s=BookImporter.read(source,filename);
+                BookPages.Book book=BookImporter.readBook(source,filename);
+                String s=book.text();
+                File pageTmp=new File(getFilesDir(),"book.pages.tmp");
+                BookPages.save(pageTmp,book);
                 Files.write(tmp.toPath(),s.getBytes(StandardCharsets.UTF_8));
                 Files.move(tmp.toPath(),new File(getFilesDir(),"book.txt").toPath(),
                     java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                Files.move(pageTmp.toPath(),new File(getFilesDir(),"book.pages").toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
                 runOnUiThread(() -> { if(!isDestroyed()) {
-                    searchOffset=-1; lastSearch=""; reader.setBook(s,0); position(0); loading=false; controlsVisible=false; applyScreenMode();
+                    searchOffset=-1; lastSearch=""; reader.setBook(s,0,book.marks()); position(0); loading=false; controlsVisible=false; applyScreenMode();
                 }});
             } catch(Exception e) { tmp.delete(); error(e); }
             finally { source.delete(); }
