@@ -23,7 +23,7 @@ final class Profile {
         p.top = prefs.getFloat(k+"top", 0);
         p.bottom = prefs.getFloat(k+"bottom", 4);
         p.clearance = prefs.getFloat(k+"clearance", 3);
-        p.justify = prefs.getBoolean(k+"justify", false);
+        p.justify = prefs.getBoolean(k+"justify.v2", true);
         return p;
     }
 
@@ -33,6 +33,6 @@ final class Profile {
             .putFloat(k+"size",size).putFloat(k+"words",words).putFloat(k+"letters",letters)
             .putFloat(k+"line",line).putFloat(k+"left",left).putFloat(k+"right",right)
             .putFloat(k+"top",top).putFloat(k+"bottom",bottom)
-            .putFloat(k+"clearance",clearance).putBoolean(k+"justify",justify).apply();
+            .putFloat(k+"clearance",clearance).putBoolean(k+"justify.v2",justify).apply();
     }
 }

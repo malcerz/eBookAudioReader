@@ -29,3 +29,6 @@ do dodatkowych odstępów między słowami. Powrót do poprzedniej strony po zmi
 rekonstruuje strony z ograniczonego fragmentu tekstu; nie gwarantuje identycznego podziału.
 Geometria rzeczywistego wycięcia, jakość typografii i stronicowanie wymagają testu na telefonie.
 Nie dodano zewnętrznych silników czytnika ani nie wybrano licencji projektu.
+
+## P1 – polska typografia
+Domyślne justowanie, dzielenie polskich wyrazów również przy aparacie. Wzorce TeX (4053 reguły i 20 wyjątków) pochodzą z https://github.com/hyphenation/tex-hyphen, plik hyph-pl.tex, blob 1a3c6c1d3c802a1f5f6ca73fdf9093805fe7b762, licencja MIT w oryginalnym pliku. Łączniki są wyłącznie wizualne; offsety tekstu nie zmieniają się. Końcowe wiersze akapitów oraz pojedyncze słowa nie są rozciągane. Awaryjne łamanie na granicy grafemu dla zbyt szerokich niesłownikowych tokenów.

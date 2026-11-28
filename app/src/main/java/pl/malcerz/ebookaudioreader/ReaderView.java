@@ -26,7 +26,8 @@ final class ReaderView extends View {
         void word(String word, int start, int end);
     }
     private record Run(int start, int end, float left, float right, float baseline,
-                       float top, float bottom, float extra) {}
+                       float top, float bottom, float extra, boolean hyphen) {}
+    private record Fit(int end, boolean hyphen) {}
     private record Page(int end, List<Run> runs) {}
     private final TextPaint paint = new TextPaint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
     private final Paint mask = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -35,6 +36,7 @@ final class ReaderView extends View {
     private final BreakIterator words = BreakIterator.getWordInstance(new Locale("pl"));
     private final ArrayDeque<Integer> history = new ArrayDeque<>();
     private final Listener listener;
+    private final PolishHyphenator hyphenator;
     private final GestureDetector gestures;
     private List<Slots.Hole> actual = new ArrayList<>();
     private String text = "";
@@ -46,6 +48,10 @@ final class ReaderView extends View {
     ReaderView(Context context, Listener listener) {
         super(context);
         this.listener = listener;
+        try {
+            hyphenator = new PolishHyphenator(new java.io.InputStreamReader(
+                    context.getAssets().open("hyph-pl.tex"), java.nio.charset.StandardCharsets.UTF_8));
+        } catch(java.io.IOException e) { throw new IllegalStateException("Missing Polish hyphenation patterns",e); }
         paint.setTypeface(Typeface.SERIF);
         paint.setTextLocale(new Locale("pl"));
         setOnApplyWindowInsetsListener((v, insets) -> {
@@ -123,26 +129,60 @@ final class ReaderView extends View {
         return pos;
     }
 
-    /** Fit only legal line boundaries in narrow slots; use grapheme fallback on the full row. */
-    private int fit(int start, int end, float width, boolean force) {
-        int best = start;
-        int b = breaks.following(start);
-        while(b != BreakIterator.DONE) {
-            int candidate = Math.min(b,end);
-            if (paint.measureText(text,start,trimEnd(start,candidate)) > width) break;
-            best = candidate;
-            if(candidate==end) break;
+    private boolean orphanAt(int start,int end,int paraEnd) {
+        int visible=trimEnd(start,end);
+        if(visible>=paraEnd || visible<=start) return false;
+        int last=visible-1;
+        char c=Character.toLowerCase(text.charAt(last));
+        if("aiouwz".indexOf(c)<0) return false;
+        return last==0 || !Character.isLetterOrDigit(text.charAt(last-1));
+    }
+    private String display(int start,int end,boolean hyphen) {
+        return text.substring(start,end)+(hyphen?"-":"");
+    }
+    /** Prefer the longest legal break, including a Polish pattern-based hyphenation point. */
+    private Fit fit(int start,int end,float width,boolean full) {
+        int best=start, relaxed=start;
+        int b=breaks.following(start);
+        while(b!=BreakIterator.DONE) {
+            int candidate=Math.min(b,end);
+            if(paint.measureText(text,start,trimEnd(start,candidate))>width) break;
+            relaxed=candidate;
+            if(!orphanAt(start,candidate,end)) best=candidate;
+            if(candidate==end) return new Fit(candidate,false);
             b=breaks.next();
         }
-        if(best>start || !force) return best;
+        // Try the word immediately after the last fitting break, even if an orphan
+        // preposition must accompany it. Recover the entire word after a prior split.
+        int wordStart=skipSpaces(relaxed);
+        while(wordStart<end && !Character.isLetter(text.charAt(wordStart))
+                && !horizontalSpace(text.charAt(wordStart))) wordStart++;
+        if(wordStart<end && Character.isLetter(text.charAt(wordStart))) {
+            int original=wordStart;
+            while(original>0 && Character.isLetter(text.charAt(original-1))) original--;
+            int wordEnd=wordStart;
+            while(wordEnd<end && Character.isLetter(text.charAt(wordEnd))) wordEnd++;
+            for(int split:hyphenator.points(text.substring(original,wordEnd))) {
+                int point=original+split;
+                if(point<=wordStart || point<=best || point-wordStart<2) continue;
+                if(paint.measureText(display(start,point,true))<=width) best=point;
+            }
+            if(best>relaxed) return new Fit(best,true);
+        }
+        if(best>start) return new Fit(best,false);
+        if(!full) return new Fit(start,false);
+        // In extremely narrow configurations or for unsplittable tokens, prefer a
+        // fitting word boundary. Grapheme fallback is only for oversized tokens.
+        if(relaxed>start) return new Fit(relaxed,false);
+        int safe=start;
         b=graphemes.following(start);
         while(b!=BreakIterator.DONE && b<=end) {
             if(paint.measureText(text,start,b)>width) break;
-            best=b; if(b==end) break;
+            safe=b;
+            if(b==end) break;
             b=graphemes.next();
         }
-        // A single exceptionally wide grapheme must not stall pagination.
-        return best>start ? best : Math.min(end,graphemes.following(start));
+        return new Fit(safe>start?safe:Math.min(end,graphemes.following(start)),false);
     }
 
     private Page layout(int start) {
@@ -171,7 +211,8 @@ final class ReaderView extends View {
                 if(pos>=paraEnd) break;
                 float x=span.left()+dp(1), r=span.right()-dp(1);
                 if(r<=x) continue;
-                int end=fit(pos,paraEnd,r-x,full);
+                Fit fit=fit(pos,paraEnd,r-x,full);
+                int end=fit.end();
                 if(end<=pos) continue;
                 int visible=trimEnd(pos,end);
                 if(visible>pos) {
@@ -179,10 +220,22 @@ final class ReaderView extends View {
                     if(profile.justify && end<paraEnd) {
                         int spaces=0;
                         for(int i=pos;i<visible;i++) if(text.charAt(i)==' ') spaces++;
-                        if(spaces>0) extra=Math.max(0,Math.min(dp(8),
-                                (r-x-paint.measureText(text,pos,visible))/spaces));
+                        if(spaces>0) {
+                            String shown=display(pos,visible,fit.hyphen());
+                            float natural=paint.measureText(shown);
+                            float remaining=Math.max(0,r-x-natural);
+                            // Fill the available span exactly without adding fictitious characters.
+                            // Use the actual measured effect of word spacing (including font shaping).
+                            if(remaining>0) {
+                                float base=dp(profile.words);
+                                paint.setWordSpacing(base+1f);
+                                float perPixel=paint.measureText(shown)-natural;
+                                paint.setWordSpacing(base);
+                                if(perPixel>0.001f) extra=remaining/perPixel;
+                            }
+                        }
                     }
-                    runs.add(new Run(pos,visible,x,r,y-fm.top,y,y+glyphHeight,extra));
+                    runs.add(new Run(pos,visible,x,r,y-fm.top,y,y+glyphHeight,extra,fit.hyphen()));
                 }
                 pos=skipSpaces(end);
                 if(pos>=paraEnd) {
@@ -204,7 +257,7 @@ final class ReaderView extends View {
             paint.setWordSpacing(dp(profile.words)+run.extra());
             canvas.save();
             canvas.clipRect(run.left()-dp(1),run.top(),run.right()+dp(1),run.bottom());
-            canvas.drawText(text,run.start(),run.end(),run.left(),run.baseline(),paint);
+            canvas.drawText(display(run.start(),run.end(),run.hyphen()),run.left(),run.baseline(),paint);
             canvas.restore();
         }
         paint.setWordSpacing(dp(profile.words));
