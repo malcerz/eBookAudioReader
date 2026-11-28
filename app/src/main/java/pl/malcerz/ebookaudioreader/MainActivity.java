@@ -115,7 +115,7 @@ public final class MainActivity extends Activity implements ReaderView.Listener 
         String[] items={"Otwórz TXT (UTF-8)","Wybierz profil","Edytuj profil: "+Profile.load(prefs,active).name,
                 simulate?"Wyłącz symulację aparatu":"Włącz symulację aparatu",
                 "Wróć do tekstu testowego","Pozycja: "+reader.getAnchor()+" / "+reader.length()};
-        new AlertDialog.Builder(this).setTitle("eBookAudioReader 0.1").setItems(items,(d,i)-> {
+        new AlertDialog.Builder(this).setTitle("eBookAudioReader 0.1.1").setItems(items,(d,i)-> {
             switch(i) {
                 case 0 -> { Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT);
                     intent.addCategory(Intent.CATEGORY_OPENABLE); intent.setType("text/plain");

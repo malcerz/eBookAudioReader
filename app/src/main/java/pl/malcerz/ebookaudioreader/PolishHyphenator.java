@@ -53,7 +53,7 @@ final class PolishHyphenator {
         return m.group(1);
     }
     int[] points(String original) {
-        if(original.length()<5 || original.length()>128) return new int[0];
+        if(original.length()<4 || original.length()>128) return new int[0];
         String word=original.toLowerCase(PL);
         // Keep offsets in original UTF-16. Do not normalize decomposed text or split surrogate pairs.
         if(word.length()!=original.length() || !Normalizer.isNormalized(word,Normalizer.Form.NFC)

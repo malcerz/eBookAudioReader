@@ -21,6 +21,7 @@ public class PolishHyphenatorTest {
     @Test public void exceptionsAndUnsupportedWords() throws IOException {
         var h=load();
         assertArrayEquals(new int[]{2,5},h.points("bynajmniej"));
+        assertArrayEquals(new int[]{2},h.points("mama"));
         assertEquals(0,h.points("kot").length);
         assertEquals(0,h.points("abc123").length);
     }

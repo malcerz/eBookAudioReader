@@ -25,19 +25,19 @@ jobs:
       - name: Test and build
         run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
       - name: Prepare APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk eBookAudioReader-P0-debug.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk eBookAudioReader-P1-debug.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: eBookAudioReader-P0-debug
-          path: eBookAudioReader-P0-debug.apk
+          name: eBookAudioReader-P1-debug
+          path: eBookAudioReader-P1-debug.apk
           if-no-files-found: error
       - name: Publish test release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="p0-build-${GITHUB_RUN_NUMBER}"
+          tag="p1-build-${GITHUB_RUN_NUMBER}"
           if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" eBookAudioReader-P0-debug.apk --clobber
+            gh release upload "$tag" eBookAudioReader-P1-debug.apk --clobber
           else
-            gh release create "$tag" eBookAudioReader-P0-debug.apk --target "$GITHUB_SHA" --title "eBookAudioReader P0 – build ${GITHUB_RUN_NUMBER}" --notes "Testowy APK debug. TXT, profile czytania, opływanie wycięcia aparatu. Bez audio. Commit: $GITHUB_SHA" --prerelease
+            gh release create "$tag" eBookAudioReader-P1-debug.apk --target "$GITHUB_SHA" --title "eBookAudioReader P1 – build ${GITHUB_RUN_NUMBER}" --notes "Testowy APK debug. TXT, polskie dzielenie wyrazów, justowanie, opływanie wycięcia aparatu. Bez audio. Commit: $GITHUB_SHA" --prerelease
           fi
