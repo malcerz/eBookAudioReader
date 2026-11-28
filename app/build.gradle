@@ -6,12 +6,17 @@ android {
         applicationId 'pl.malcerz.ebookaudioreader'
         minSdk 29
         targetSdk 35
-        versionCode 2
-        versionName '0.1.1-p1'
+        versionCode 3
+        versionName '0.2.0-p2'
     }
     compileOptions {
+        coreLibraryDesugaringEnabled true
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
 }
-dependencies { testImplementation 'junit:junit:4.13.2' }
+dependencies {
+    implementation 'org.jsoup:jsoup:1.24.1'
+    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs_nio:2.1.5'
+    testImplementation 'junit:junit:4.13.2'
+}

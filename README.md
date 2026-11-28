@@ -31,3 +31,6 @@ Nie dodano zewnętrznych silników czytnika ani nie wybrano licencji projektu.
 
 ## P1 – polska typografia
 Domyślne justowanie, dzielenie polskich wyrazów również przy aparacie. Wzorce TeX (4053 reguły i 20 wyjątków) pochodzą z https://github.com/hyphenation/tex-hyphen, plik hyph-pl.tex, blob 1a3c6c1d3c802a1f5f6ca73fdf9093805fe7b762, licencja MIT w oryginalnym pliku. Łączniki są wyłącznie wizualne; offsety tekstu nie zmieniają się. Końcowe wiersze akapitów oraz pojedyncze słowa nie są rozciągane. Awaryjne łamanie na granicy grafemu dla zbyt szerokich niesłownikowych tokenów.
+
+## P2 – EPUB/MOBI i przewijanie
+EPUB 2/3 (HTML/XHTML w kolejności spine), klasyczny MOBI/KF7 (PalmDOC, HUFF/CDIC, bez DRM), TXT UTF-8. Import tekstu bez ilustracji, CSS i formatowania wydawcy; samodzielny KF8/AZW3 jeszcze nieobsługiwany. MOBI HUFF/CDIC zaadaptowano z foliate-js (MIT, John Factotum 2022), licencja w assets. Limit 64 MiB pliku, 16 MiB tekstu. Górne 20% ekranu: poprzednia strona, dolne 20%: następna, środek: menu. Pionowe przesuwanie przesuwa pikselowo tekst między stronami; podczas ruchu stałe wykluczenie aparatu, po puszczeniu reflow do najbliższego wiersza. Bez bezwładności w P2. Suwak szarości 0–255 z próbką. Aktualny APK: eBookAudioReader-P2-debug.apk.

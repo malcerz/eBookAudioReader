@@ -23,7 +23,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutorService;
 
 public final class MainActivity extends Activity implements ReaderView.Listener {
-    private static final int OPEN=42, LIMIT=8*1024*1024;
+    private static final int OPEN=42, LIMIT=BookImporter.MAX_FILE;
     private final ExecutorService io=Executors.newSingleThreadExecutor();
     private SharedPreferences prefs;
     private ReaderView reader;
@@ -32,7 +32,7 @@ public final class MainActivity extends Activity implements ReaderView.Listener 
     private static final String DEMO=repeatDemo("To jest przykładowy tekst, który powinien opływać wycięcie aparatu w ekranie. "
         +"Po lewej i po prawej stronie otworu pozostają niezależne fragmenty tego samego wiersza. "
         +"Kolejne wiersze wykorzystują całą dostępną szerokość. Zażółć gęślą jaźń.\n\n"
-        +"Dotknij prawej lub lewej części ekranu, aby zmienić stronę. Dotknij środka, aby otworzyć menu. "
+        +"Dotknij dolnych 20% ekranu, aby przejść dalej, lub górnych 20%, aby wrócić. Przesuń palcem pionowo, aby przewinąć tekst. Dotknij środka, aby otworzyć menu. "
         +"Przytrzymaj słowo, aby zobaczyć jego pozycję w tekście.\n\n");
     private static String repeatDemo(String sample) {
         StringBuilder b = new StringBuilder(sample.length()*35);
@@ -112,13 +112,13 @@ public final class MainActivity extends Activity implements ReaderView.Listener 
     }
     @Override public void menu() {
         if(loading) { Toast.makeText(this,"Wczytywanie tekstu",Toast.LENGTH_SHORT).show(); return; }
-        String[] items={"Otwórz TXT (UTF-8)","Wybierz profil","Edytuj profil: "+Profile.load(prefs,active).name,
+        String[] items={"Otwórz EPUB / MOBI / TXT","Wybierz profil","Edytuj profil: "+Profile.load(prefs,active).name,
                 simulate?"Wyłącz symulację aparatu":"Włącz symulację aparatu",
                 "Wróć do tekstu testowego","Pozycja: "+reader.getAnchor()+" / "+reader.length()};
-        new AlertDialog.Builder(this).setTitle("eBookAudioReader 0.1.1").setItems(items,(d,i)-> {
+        new AlertDialog.Builder(this).setTitle("eBookAudioReader 0.2.0").setItems(items,(d,i)-> {
             switch(i) {
                 case 0 -> { Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT);
-                    intent.addCategory(Intent.CATEGORY_OPENABLE); intent.setType("text/plain");
+                    intent.addCategory(Intent.CATEGORY_OPENABLE); intent.setType("*/*");
                     startActivityForResult(intent,OPEN); }
                 case 1 -> chooseProfile();
                 case 2 -> editProfile();
@@ -136,17 +136,23 @@ public final class MainActivity extends Activity implements ReaderView.Listener 
         super.onActivityResult(request,result,data);
         if(request!=OPEN || result!=RESULT_OK || data==null || data.getData()==null) return;
         Uri uri=data.getData(); loading=true;
+        String name=displayName(uri);
+        if(name.isEmpty() && "text/plain".equals(getContentResolver().getType(uri))) name="book.txt";
+        final String filename=name;
         io.execute(() -> {
             File tmp=new File(getFilesDir(),"book.tmp");
+            File source=new File(getCacheDir(),"import.tmp");
             try(InputStream in=getContentResolver().openInputStream(uri);
-                ByteArrayOutputStream out=new ByteArrayOutputStream()) {
+                OutputStream out=new FileOutputStream(source)) {
                 if(in==null) throw new IOException("Brak dostępu do pliku.");
-                byte[] buf=new byte[32768]; int n;
+                byte[] buf=new byte[32768]; int n,total=0;
                 while((n=in.read(buf))!=-1) {
-                    if(out.size()+n>LIMIT) throw new IOException("Limit prototypu: 8 MiB.");
+                    if(total+n>LIMIT) throw new IOException("Limit pliku: 64 MiB.");
+                    total+=n;
                     out.write(buf,0,n);
                 }
-                String s=decode(out.toByteArray());
+                out.flush();
+                String s=BookImporter.read(source,filename);
                 Files.write(tmp.toPath(),s.getBytes(StandardCharsets.UTF_8));
                 Files.move(tmp.toPath(),new File(getFilesDir(),"book.txt").toPath(),
                     java.nio.file.StandardCopyOption.REPLACE_EXISTING);
@@ -154,7 +160,37 @@ public final class MainActivity extends Activity implements ReaderView.Listener 
                     reader.setBook(s,0); position(0); loading=false; fullscreen();
                 }});
             } catch(Exception e) { tmp.delete(); error(e); }
+            finally { source.delete(); }
         });
+    }
+    private String displayName(Uri uri) {
+        try(android.database.Cursor c=getContentResolver().query(uri,
+                new String[]{android.provider.OpenableColumns.DISPLAY_NAME},null,null,null)) {
+            if(c!=null&&c.moveToFirst()&&!c.isNull(0)) return c.getString(0);
+        } catch(Exception ignored) {}
+        String path=uri.getLastPathSegment();
+        return path==null?"":path;
+    }
+    private void graySlider(LinearLayout panel,Profile p) {
+        TextView label=new TextView(this);
+        TextView sample=new TextView(this);
+        sample.setText("Zażółć gęślą jaźń – przykładowy tekst");
+        sample.setTextSize(20);
+        sample.setPadding(12,12,12,12);
+        sample.setBackgroundColor(p.bg);
+        SeekBar bar=new SeekBar(this);
+        bar.setMax(255); bar.setProgress(p.gray);
+        bar.setContentDescription("Odcień szarości tekstu od 0 do 255");
+        Runnable update=()->{
+            label.setText("Szarość tekstu: "+p.gray+" / 255 (0 czarny, 255 biały)");
+            sample.setTextColor(Color.rgb(p.gray,p.gray,p.gray));
+        };
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar s,int progress,boolean user) { p.gray=progress;update.run(); }
+            public void onStartTrackingTouch(SeekBar s) {}
+            public void onStopTrackingTouch(SeekBar s) {}
+        });
+        update.run(); panel.addView(label); panel.addView(bar); panel.addView(sample);
     }
     private void chooseProfile() {
         String[] names=new String[3];
@@ -200,7 +236,7 @@ public final class MainActivity extends Activity implements ReaderView.Listener 
             colors.addView(button,new LinearLayout.LayoutParams(0,(int)reader.dp(42),1));
         }
         panel.addView(colors);
-        slider(panel,"Szarość czcionki (0–255)",p.gray,0,255,1,v->p.gray=(int)v);
+        graySlider(panel,p);
         slider(panel,"Wielkość fontu (sp)",p.size,12,40,1,v->p.size=v);
         slider(panel,"Odstęp słów (dp)",p.words,-2,12,.5f,v->p.words=v);
         slider(panel,"Odstęp liter (% em)",p.letters,-4,12,1,v->p.letters=v);

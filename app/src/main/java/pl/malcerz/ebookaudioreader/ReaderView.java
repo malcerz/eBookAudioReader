@@ -28,7 +28,9 @@ final class ReaderView extends View {
     private record Run(int start, int end, float left, float right, float baseline,
                        float top, float bottom, float extra, boolean hyphen) {}
     private record Fit(int end, boolean hyphen) {}
-    private record Page(int end, List<Run> runs) {}
+    private record Row(int start,float top) {}
+    private record Page(int end, List<Run> runs,List<Row> rows,float height) {}
+    private record Strip(int start,Page page,float origin) {}
     private final TextPaint paint = new TextPaint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
     private final Paint mask = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final BreakIterator breaks = BreakIterator.getLineInstance(new Locale("pl"));
@@ -42,7 +44,10 @@ final class ReaderView extends View {
     private String text = "";
     private int anchor;
     private Profile profile;
-    private Page page = new Page(0, java.util.Collections.emptyList());
+    private Page page = new Page(0, java.util.Collections.emptyList(),java.util.Collections.emptyList(),0);
+    private final ArrayList<Strip> strips=new ArrayList<>();
+    private float scrollY;
+    private boolean dragging;
     private boolean dirty = true, simulate;
 
     ReaderView(Context context, Listener listener) {
@@ -61,22 +66,22 @@ final class ReaderView extends View {
         gestures = new GestureDetector(context, new GestureDetector.SimpleOnGestureListener() {
             @Override public boolean onDown(MotionEvent e) { return true; }
             @Override public boolean onSingleTapUp(MotionEvent e) {
-                if (e.getX() < getWidth()*.30f) previous();
-                else if (e.getX() > getWidth()*.70f) next();
+                if (e.getY() < getHeight()*.20f) previous();
+                else if (e.getY() >= getHeight()*.80f) next();
                 else listener.menu();
                 performClick();
                 return true;
             }
-            @Override public boolean onFling(MotionEvent a, MotionEvent b, float vx, float vy) {
-                if (a == null || b == null) return false;
-                float dx = b.getX()-a.getX();
-                if (Math.abs(dx) < dp(35) || Math.abs(dx) < Math.abs(b.getY()-a.getY())) return false;
-                if (dx < 0) next(); else previous();
+            @Override public boolean onScroll(MotionEvent a,MotionEvent b,float dx,float dy) {
+                if(a==null||b==null) return false;
+                if(!dragging && Math.abs(b.getY()-a.getY())<=Math.abs(b.getX()-a.getX())) return false;
+                if(!dragging) beginScroll();
+                if(dragging) scrollByPixels(dy);
                 return true;
             }
             @Override public void onLongPress(MotionEvent e) { selectWord(e.getX(), e.getY()); }
         });
-        setContentDescription("Czytnik. Lewa i prawa strona zmieniają stronę, środek otwiera menu.");
+        setContentDescription("Czytnik. Górne i dolne 20 procent ekranu zmienia stronę, środek otwiera menu. Przesuń pionowo, aby przewinąć.");
     }
 
     float dp(float v) { return v * getResources().getDisplayMetrics().density; }
@@ -92,7 +97,7 @@ final class ReaderView extends View {
     int length() { return text.length(); }
     void setProfile(Profile p) { profile = p; history.clear(); changed(); }
     void setSimulate(boolean value) { simulate = value; history.clear(); changed(); }
-    private void changed() { dirty = true; invalidate(); }
+    private void changed() { dragging=false; strips.clear(); dirty = true; invalidate(); }
 
     private void updateCutout(WindowInsets insets) {
         List<Slots.Hole> holes = new ArrayList<>();
@@ -185,9 +190,11 @@ final class ReaderView extends View {
         return new Fit(safe>start?safe:Math.min(end,graphemes.following(start)),false);
     }
 
-    private Page layout(int start) {
+    private Page layout(int start) { return layout(start,text.length(),true); }
+    private Page layout(int start,int limit,boolean useHoles) {
         List<Run> runs = new ArrayList<>();
-        if(profile==null || getWidth()==0 || getHeight()==0) return new Page(start,runs);
+        List<Row> rows = new ArrayList<>();
+        if(profile==null || getWidth()==0 || getHeight()==0) return new Page(start,runs,rows,0);
         configure();
         Paint.FontMetrics fm=paint.getFontMetrics();
         float glyphHeight=fm.bottom-fm.top;
@@ -196,16 +203,17 @@ final class ReaderView extends View {
         float right=getWidth()-Math.min(dp(profile.right),getWidth()*.35f);
         float top=Math.min(dp(profile.top),getHeight()*.25f);
         float bottom=getHeight()-Math.min(dp(profile.bottom),getHeight()*.25f);
-        List<Slots.Hole> holes=holes();
+        List<Slots.Hole> holes=useHoles?holes():java.util.Collections.emptyList();
         int pos=start;
-        for(float y=top; y+glyphHeight<=bottom+.01f && pos<text.length(); y+=step) {
+        for(float y=top; y+glyphHeight<=bottom+.01f && pos<limit; y+=step) {
+            rows.add(new Row(pos,y-top));
             List<Slots.Span> spans=Slots.forRow(left,right,y,y+glyphHeight,holes,dp(profile.clearance));
             if(spans.isEmpty()) continue;
             pos=skipSpaces(pos);
-            if(pos>=text.length()) break;
+            if(pos>=limit) break;
             if(text.charAt(pos)=='\n') { pos++; continue; }
             int paraEnd=text.indexOf('\n',pos);
-            if(paraEnd<0) paraEnd=text.length();
+            if(paraEnd<0) paraEnd=limit; else paraEnd=Math.min(paraEnd,limit);
             boolean full=spans.size()==1 && spans.get(0).left()==left && spans.get(0).right()==right;
             for(Slots.Span span:spans) {
                 if(pos>=paraEnd) break;
@@ -239,32 +247,104 @@ final class ReaderView extends View {
                 }
                 pos=skipSpaces(end);
                 if(pos>=paraEnd) {
-                    if(pos<text.length() && text.charAt(pos)=='\n') pos++;
+                    if(pos<limit && text.charAt(pos)=='\n') pos++;
                     break;
                 }
             }
         }
-        return new Page(pos,runs);
+        return new Page(Math.min(pos,limit),runs,rows,rows.size()*step);
     }
 
     private void ensurePage() { if(dirty) { page=layout(anchor); dirty=false; } }
+    private void drawPage(Canvas canvas,Page p,float offset) {
+        for(Run run:p.runs()) {
+            if(run.bottom()+offset<0||run.top()+offset>getHeight()) continue;
+            paint.setWordSpacing(dp(profile.words)+run.extra());
+            canvas.save();
+            canvas.clipRect(run.left()-dp(1),run.top()+offset,run.right()+dp(1),run.bottom()+offset);
+            canvas.drawText(display(run.start(),run.end(),run.hyphen()),run.left(),run.baseline()+offset,paint);
+            canvas.restore();
+        }
+        paint.setWordSpacing(dp(profile.words));
+    }
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
         if(profile==null) return;
         canvas.drawColor(profile.bg);
         ensurePage();
-        for(Run run:page.runs()) {
-            paint.setWordSpacing(dp(profile.words)+run.extra());
+        if(dragging) {
             canvas.save();
-            canvas.clipRect(run.left()-dp(1),run.top(),run.right()+dp(1),run.bottom());
-            canvas.drawText(display(run.start(),run.end(),run.hyphen()),run.left(),run.baseline(),paint);
+            // The camera is a fixed physical exclusion region while the text moves.
+            // Reflow around it is restored after the gesture, not recalculated every frame.
+            for(Slots.Hole h:holes()) {
+                float c=dp(profile.clearance);
+                canvas.clipOutRect(h.left()-c,h.top()-c,h.right()+c,h.bottom()+c);
+            }
+            for(Strip strip:strips) drawPage(canvas,strip.page(),strip.origin()-scrollY);
             canvas.restore();
-        }
-        paint.setWordSpacing(dp(profile.words));
+        } else drawPage(canvas,page,0);
         if(simulate) {
             mask.setColor(Color.BLACK);
             canvas.drawCircle(getWidth()/2f,dp(13),dp(13),mask);
         }
+    }
+    private void beginScroll() {
+        ensurePage();
+        if(page.height()<=0||page.end()<=anchor) return;
+        strips.clear(); strips.add(new Strip(anchor,page,0)); scrollY=0; dragging=true;
+    }
+    private int priorStart(int target) {
+        int start=Math.max(0,target-8192);
+        if(start>0) {
+            int b=breaks.following(start);
+            if(b!=BreakIterator.DONE&&b<target) start=b;
+        }
+        int cursor=start;
+        while(cursor<target) {
+            Page p=layout(cursor,target,false);
+            if(p.end()<=cursor||p.end()>=target) return cursor;
+            cursor=p.end();
+        }
+        return start;
+    }
+    private void scrollByPixels(float dy) {
+        if(strips.isEmpty()) return;
+        scrollY+=dy;
+        while(scrollY<strips.get(0).origin()) {
+            Strip first=strips.get(0);
+            if(first.start()==0) { scrollY=first.origin(); break; }
+            int start=priorStart(first.start());
+            Page before=layout(start,first.start(),false);
+            if(before.height()<=0||before.end()!=first.start()) { scrollY=first.origin(); break; }
+            strips.add(0,new Strip(start,before,first.origin()-before.height()));
+        }
+        while(true) {
+            Strip last=strips.get(strips.size()-1);
+            float end=last.origin()+last.page().height();
+            if(end>=scrollY+getHeight()) break;
+            if(last.page().end()>=text.length()) {
+                // Do not advance to an empty viewport at EOF.
+                float max=Math.max(last.origin(),end-getHeight());
+                scrollY=Math.min(scrollY,Math.max(0,max)); break;
+            }
+            Page after=layout(last.page().end(),text.length(),false);
+            if(after.height()<=0||after.end()<=last.page().end()) { scrollY=Math.min(scrollY,last.origin()); break; }
+            strips.add(new Strip(last.page().end(),after,end));
+        }
+        // Keep only nearby cached pages; coordinates remain continuous.
+        while(strips.size()>2 && strips.get(0).origin()+strips.get(0).page().height()<scrollY-getHeight()) strips.remove(0);
+        while(strips.size()>2 && strips.get(strips.size()-1).origin()>scrollY+2f*getHeight()) strips.remove(strips.size()-1);
+        invalidate();
+    }
+    private void endScroll() {
+        if(!dragging) return;
+        int chosen=anchor; float best=Float.MAX_VALUE;
+        for(Strip strip:strips) for(Row row:strip.page().rows()) {
+            float distance=Math.abs(strip.origin()+row.top()-scrollY);
+            if(distance<best) { best=distance;chosen=row.start(); }
+        }
+        anchor=Math.max(0,Math.min(chosen,Math.max(0,text.length()-1)));
+        history.clear(); changed(); listener.position(anchor);
     }
 
     private void next() {
@@ -305,6 +385,8 @@ final class ReaderView extends View {
         }
         paint.setWordSpacing(dp(profile.words));
     }
-    @Override public boolean onTouchEvent(MotionEvent event) { return gestures.onTouchEvent(event); }
+    @Override public boolean onTouchEvent(MotionEvent event) { boolean handled=gestures.onTouchEvent(event);
+        if(event.getActionMasked()==MotionEvent.ACTION_UP||event.getActionMasked()==MotionEvent.ACTION_CANCEL) endScroll();
+        return handled||dragging||event.getActionMasked()==MotionEvent.ACTION_UP; }
     @Override public boolean performClick() { super.performClick(); return true; }
 }
