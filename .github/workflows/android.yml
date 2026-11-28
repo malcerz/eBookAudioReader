@@ -69,9 +69,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="v0.3.2-build-${GITHUB_RUN_NUMBER}"
+          tag="v0.4.0-build-${GITHUB_RUN_NUMBER}"
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" eBookAudioReader-release.apk --clobber
           else
-            gh release create "$tag" eBookAudioReader-release.apk --target "$GITHUB_SHA" --title "eBookAudioReader 0.3.2 – build ${GITHUB_RUN_NUMBER}" --notes "Podpisany APK Release. Numeracja stron wydawcy EPUB lub stron ekranowych, skok do numeru strony i procentu. EPUB/MOBI/TXT. Commit: $GITHUB_SHA" --prerelease
+            gh release create "$tag" eBookAudioReader-release.apk --target "$GITHUB_SHA" --title "eBookAudioReader 0.4.0 – build ${GITHUB_RUN_NUMBER}" --notes "Podpisany APK Release. Kompaktowy pasek, lokalny audiobook, prędkość 1–2x, wybór modelu Whisper (bez transkrypcji). EPUB/MOBI/TXT. Commit: $GITHUB_SHA" --prerelease
           fi

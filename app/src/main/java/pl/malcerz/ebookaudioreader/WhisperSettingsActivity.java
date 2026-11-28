@@ -1,0 +1,56 @@
+package pl.malcerz.ebookaudioreader;
+import android.app.*;
+import android.content.*;
+import android.net.Uri;
+import android.os.Bundle;
+import android.provider.OpenableColumns;
+import android.database.Cursor;
+import android.widget.*;
+import java.io.*;
+
+public final class WhisperSettingsActivity extends Activity {
+    private static final int PICK=91;
+    private SharedPreferences prefs;
+    private TextView current;
+    @Override public void onCreate(Bundle state){
+        super.onCreate(state);prefs=getSharedPreferences("whisper",MODE_PRIVATE);
+        ScrollView scroll=new ScrollView(this);LinearLayout panel=new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);int p=(int)(16*getResources().getDisplayMetrics().density);panel.setPadding(p,p,p,p);
+        scroll.addView(panel);setContentView(scroll);
+        TextView title=new TextView(this);title.setText("Whisper – wybór modelu");title.setTextSize(22);panel.addView(title);
+        current=new TextView(this);current.setTextSize(16);panel.addView(current);refresh();
+        Button pick=new Button(this);pick.setText("Wybierz lokalny model .bin");panel.addView(pick);
+        pick.setOnClickListener(v->{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE);
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);startActivityForResult(i,PICK);});
+        TextView info=new TextView(this);
+        info.setText("Zalecany model: ggml-small-q8_0.bin (wielojęzyczny). Możesz wskazać plik używany w WhisperLive, jeżeli jest dostępny w pamięci współdzielonej. Model nie jest kopiowany ani pobierany automatycznie.\n\nWybór modelu zapisuje konfigurację. Silnik rozpoznawania mowy i synchronizacja z e-bookiem nie są jeszcze podłączone.");
+        panel.addView(info);
+        Button clear=new Button(this);clear.setText("Usuń wybór modelu");panel.addView(clear);
+        clear.setOnClickListener(v->{String old=prefs.getString("model_uri","");prefs.edit().remove("model_uri").remove("model_name").apply();release(old);refresh();});
+        Button back=new Button(this);back.setText("Wróć");panel.addView(back);back.setOnClickListener(v->finish());
+    }
+    private void release(String old){
+        if(old.isEmpty())return;
+        try{getContentResolver().releasePersistableUriPermission(Uri.parse(old),Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception ignored){}
+    }
+    private void refresh(){current.setText("Wybrany model: "+prefs.getString("model_name","nie wybrano"));}
+    @Override protected void onActivityResult(int request,int result,Intent data){
+        super.onActivityResult(request,result,data);
+        if(request!=PICK||result!=RESULT_OK||data==null||data.getData()==null)return;
+        Uri uri=data.getData();String name=uri.getLastPathSegment();
+        try(Cursor c=getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){
+            if(c!=null&&c.moveToFirst()&&!c.isNull(0))name=c.getString(0);
+        }catch(Exception ignored){}
+        if(name==null||!name.toLowerCase(java.util.Locale.ROOT).endsWith(".bin")){
+            Toast.makeText(this,"Wybierz plik modelu Whisper .bin",Toast.LENGTH_LONG).show();return;
+        }
+        try(InputStream in=getContentResolver().openInputStream(uri)){
+            if(in==null)throw new IOException("Brak dostępu");
+            byte[] magic=new byte[4];if(in.read(magic)!=4)throw new IOException("Niepoprawny plik modelu");
+            getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            String old=prefs.getString("model_uri","");
+            prefs.edit().putString("model_uri",uri.toString()).putString("model_name",name).apply();
+            if(!old.equals(uri.toString()))release(old);refresh();
+        }catch(Exception e){Toast.makeText(this,"Nie można zapisać wyboru: "+e.getMessage(),Toast.LENGTH_LONG).show();}
+    }
+}

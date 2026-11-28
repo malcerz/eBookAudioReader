@@ -1,0 +1,240 @@
+package pl.malcerz.ebookaudioreader;
+
+import android.app.*;
+import android.content.*;
+import android.database.Cursor;
+import android.media.*;
+import android.media.session.*;
+import android.net.Uri;
+import android.os.*;
+import android.provider.DocumentsContract;
+import java.io.IOException;
+import java.util.*;
+import java.util.concurrent.*;
+
+public final class AudiobookService extends Service {
+    private static final String CHANNEL="audiobook";
+    private static final int NOTICE=408;
+    private static final String PLAY="ebook.audio.play",PAUSE="ebook.audio.pause",NEXT="ebook.audio.next",PREV="ebook.audio.prev";
+    record Track(String name,Uri uri){}
+    final class LocalBinder extends Binder { AudiobookService service(){return AudiobookService.this;} }
+    private final IBinder binder=new LocalBinder();
+    private final ExecutorService scanner=Executors.newSingleThreadExecutor();
+    private final Handler ui=new Handler(Looper.getMainLooper());
+    private SharedPreferences prefs;
+    private MediaPlayer player;
+    private MediaSession session;
+    private AudioManager manager;
+    private AudioFocusRequest focus;
+    private Runnable listener;
+    private String book="",folder="",status="";
+    private List<Track> tracks=Collections.emptyList();
+    private int index,serial;
+    private long position;
+    private float speed=1f;
+    private boolean ready,preparing,wantsPlay,scanning,foreground,completed;
+    private final Runnable tick=new Runnable(){
+        public void run(){if(player!=null&&ready){save();state();notifyListener();}ui.postDelayed(this,1000);}
+    };
+    @Override public void onCreate(){
+        super.onCreate();prefs=getSharedPreferences("audio",MODE_PRIVATE);
+        manager=(AudioManager)getSystemService(AUDIO_SERVICE);
+        focus=new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+            .setOnAudioFocusChangeListener(change->{if(change==AudioManager.AUDIOFOCUS_LOSS||change==AudioManager.AUDIOFOCUS_LOSS_TRANSIENT||change==AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK)pause();},ui).build();
+        NotificationManager nm=getSystemService(NotificationManager.class);
+        nm.createNotificationChannel(new NotificationChannel(CHANNEL,"Audiobook",NotificationManager.IMPORTANCE_LOW));
+        session=new MediaSession(this,"eBookAudioReader");
+        session.setCallback(new MediaSession.Callback(){
+            @Override public void onPlay(){play();}
+            @Override public void onPause(){pause();}
+            @Override public void onStop(){pause();}
+            @Override public void onSeekTo(long ms){seek(ms);}
+            @Override public void onSkipToNext(){skip(1);}
+            @Override public void onSkipToPrevious(){skip(-1);}
+        });
+        session.setActive(true);ui.post(tick);
+    }
+    @Override public IBinder onBind(Intent intent){return binder;}
+    @Override public int onStartCommand(Intent intent,int flags,int id){
+        if(intent!=null){
+            String a=intent.getAction();
+            if(PLAY.equals(a))play();else if(PAUSE.equals(a))pause();
+            else if(NEXT.equals(a))skip(1);else if(PREV.equals(a))skip(-1);
+        }
+        return START_NOT_STICKY;
+    }
+    void setListener(Runnable callback){listener=callback;notifyListener();}
+    private void notifyListener(){if(listener!=null)listener.run();}
+    boolean playing(){return wantsPlay||(ready&&player!=null&&player.isPlaying());}
+    boolean scanning(){return scanning;}
+    String folder(){return folder;}
+    String status(){return status;}
+    List<Track> tracks(){return tracks;}
+    int index(){return index;}
+    float speed(){return speed;}
+    long duration(){return ready&&player!=null?Math.max(0,player.getDuration()):0;}
+    long position(){return ready&&player!=null?Math.max(0,player.getCurrentPosition()):position;}
+    void selectBook(String key){
+        if(key==null||key.equals(book))return;
+        save();pause();releasePlayer();serial++;book=key;
+        folder=prefs.getString(book+".folder","");index=prefs.getInt(book+".index",0);
+        position=prefs.getLong(book+".position",0);speed=prefs.getFloat(book+".speed",1f);
+        tracks=Collections.emptyList();completed=false;status="";
+        if(!folder.isEmpty())scan(Uri.parse(folder),prefs.getString(book+".track",""),false);
+        else{scanning=false;notifyListener();}
+    }
+    void chooseFolder(Uri uri){
+        if(book.isEmpty())return;
+        pause();releasePlayer();serial++;folder=uri.toString();index=0;position=0;completed=false;
+        tracks=Collections.emptyList();prefs.edit().putString(book+".folder",folder).putInt(book+".index",0)
+            .putLong(book+".position",0).remove(book+".track").apply();
+        scan(uri,"",true);
+    }
+    private void scan(Uri tree,String oldTrack,boolean reset){
+        int token=++serial;scanning=true;status="Odczyt folderu…";notifyListener();
+        scanner.execute(()->{
+            try{
+                ArrayList<Track> list=new ArrayList<>();
+                collect(tree,DocumentsContract.getTreeDocumentId(tree),"",list,new HashSet<>(),0);
+                list.sort((a,b)->AudioOrder.compare(a.name(),b.name()));
+                ui.post(()->{
+                    if(token!=serial)return;
+                    scanning=false;tracks=list;
+                    if(!oldTrack.isEmpty())for(int k=0;k<list.size();k++)if(list.get(k).uri().toString().equals(oldTrack)){index=k;break;}
+                    index=Math.max(0,Math.min(index,Math.max(0,list.size()-1)));
+                    status=list.isEmpty()?"Brak obsługiwanych plików audio.":"";
+                    if(reset||list.isEmpty())position=0;
+                    save();notifyListener();
+                });
+            }catch(Exception e){ui.post(()->{if(token==serial){scanning=false;status="Nie można odczytać folderu: "+e.getMessage();notifyListener();}});}
+        });
+    }
+    private void collect(Uri tree,String id,String prefix,List<Track> out,Set<String> seen,int depth)throws IOException{
+        if(depth>12||!seen.add(id)||out.size()>=10000)return;
+        Uri children=DocumentsContract.buildChildDocumentsUriUsingTree(tree,id);
+        String[] columns={DocumentsContract.Document.COLUMN_DOCUMENT_ID,DocumentsContract.Document.COLUMN_DISPLAY_NAME,DocumentsContract.Document.COLUMN_MIME_TYPE};
+        try(Cursor c=getContentResolver().query(children,columns,null,null,null)){
+            if(c==null)throw new IOException("Brak dostępu");
+            while(c.moveToNext()&&out.size()<10000){
+                String child=c.getString(0),name=c.getString(1),mime=c.getString(2);
+                if(name==null)name=child;
+                if(DocumentsContract.Document.MIME_TYPE_DIR.equals(mime))collect(tree,child,prefix+name+"/",out,seen,depth+1);
+                else if(AudioOrder.supported(name,mime))out.add(new Track(prefix+name,DocumentsContract.buildDocumentUriUsingTree(tree,child)));
+            }
+        }
+    }
+    void toggle(){if(playing())pause();else play();}
+    void play(){
+        if(scanning||tracks.isEmpty()){notifyListener();return;}
+        if(completed){index=0;position=0;completed=false;releasePlayer();}
+        wantsPlay=true;
+        try{
+            startService(new Intent(this,AudiobookService.class));
+            startForeground(NOTICE,notification());foreground=true;
+            if(manager.requestAudioFocus(focus)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){status="Brak dostępu do odtwarzania dźwięku";pause();return;}
+            if(ready)startPrepared();else if(!preparing)prepare();
+        }catch(Exception e){failure("Nie można rozpocząć odtwarzania",e);}
+        notifyListener();
+    }
+    private void prepare(){
+        releasePlayer();preparing=true;ready=false;
+        try{
+            MediaPlayer m=new MediaPlayer();player=m;
+            m.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
+            m.setWakeMode(this,PowerManager.PARTIAL_WAKE_LOCK);
+            m.setDataSource(this,tracks.get(index).uri());
+            m.setOnPreparedListener(mp->{
+                if(player!=mp)return;
+                preparing=false;ready=true;
+                if(position>0)mp.seekTo(Math.min(position,Math.max(0,mp.getDuration()-1)),MediaPlayer.SEEK_CLOSEST);
+                if(wantsPlay)startPrepared();else{state();notifyListener();}
+            });
+            m.setOnCompletionListener(mp->{
+                if(player!=mp)return;
+                if(index+1<tracks.size()){index++;position=0;savePosition();prepare();}
+                else {position=Math.max(0,mp.getDuration());completed=true;pause();}
+            });
+            m.setOnErrorListener((mp,what,extra)->{if(player==mp)failure("Błąd odtwarzania ("+what+"/"+extra+")",null);return true;});
+            m.prepareAsync();state();
+        }catch(Exception e){failure("Nie można otworzyć pliku audio",e);}
+    }
+    private void startPrepared(){
+        if(!ready||player==null||!wantsPlay)return;
+        try{
+            player.setPlaybackParams(new PlaybackParams().setSpeed(speed).setPitch(1f));
+            player.start();status="";state();refreshNotification();notifyListener();
+        }catch(Exception e){failure("Błąd uruchamiania audio",e);}
+    }
+    void pause(){
+        wantsPlay=false;
+        if(ready&&player!=null){try{if(player.isPlaying())player.pause();}catch(IllegalStateException ignored){}}
+        save();manager.abandonAudioFocusRequest(focus);
+        if(foreground){stopForeground(STOP_FOREGROUND_REMOVE);foreground=false;}
+        stopSelf();state();notifyListener();
+    }
+    void skip(int delta){
+        int target=index+delta;if(target<0||target>=tracks.size())return;
+        selectTrack(target);
+    }
+    void selectTrack(int target){
+        if(target<0||target>=tracks.size())return;
+        boolean resume=playing();releasePlayer();index=target;position=0;completed=false;savePosition();
+        if(resume){wantsPlay=true;prepare();}else{state();notifyListener();}
+    }
+    void seek(long ms){
+        if(!ready||player==null)return;
+        position=Math.max(0,Math.min(ms,duration()));
+        player.seekTo(position,MediaPlayer.SEEK_CLOSEST);savePosition();state();notifyListener();
+    }
+    void setSpeed(float v){
+        speed=Math.max(1f,Math.min(2f,v));
+        if(!book.isEmpty())prefs.edit().putFloat(book+".speed",speed).apply();
+        // setPlaybackParams starts playback on some devices: only touch a playing player.
+        if(ready&&player!=null&&wantsPlay){try{player.setPlaybackParams(new PlaybackParams().setSpeed(speed).setPitch(1f));}catch(Exception e){status="Prędkość nieobsługiwana przez dekoder";}}
+        state();notifyListener();
+    }
+    private void failure(String message,Exception e){
+        status=message+(e==null||e.getMessage()==null?"":": "+e.getMessage());
+        pause();releasePlayer();notifyListener();
+    }
+    private void releasePlayer(){
+        if(player!=null){player.release();player=null;}
+        ready=false;preparing=false;
+    }
+    private void save(){if(ready&&player!=null){try{position=player.getCurrentPosition();}catch(Exception ignored){}}savePosition();}
+    private void savePosition(){
+        if(book.isEmpty())return;
+        SharedPreferences.Editor e=prefs.edit().putInt(book+".index",index).putLong(book+".position",position);
+        if(index>=0&&index<tracks.size())e.putString(book+".track",tracks.get(index).uri().toString());
+        e.apply();
+    }
+    private void state(){
+        if(session==null)return;
+        int s=preparing&&wantsPlay?PlaybackState.STATE_BUFFERING:playing()?PlaybackState.STATE_PLAYING:PlaybackState.STATE_PAUSED;
+        session.setPlaybackState(new PlaybackState.Builder().setActions(PlaybackState.ACTION_PLAY|PlaybackState.ACTION_PAUSE|
+            PlaybackState.ACTION_PLAY_PAUSE|PlaybackState.ACTION_SEEK_TO|PlaybackState.ACTION_SKIP_TO_NEXT|PlaybackState.ACTION_SKIP_TO_PREVIOUS|PlaybackState.ACTION_STOP)
+            .setState(s,position(),s==PlaybackState.STATE_PLAYING?speed:0).build());
+        if(!tracks.isEmpty())session.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE,tracks.get(index).name())
+            .putLong(MediaMetadata.METADATA_KEY_DURATION,duration()).build());
+    }
+    private PendingIntent action(String action,int request){
+        return PendingIntent.getService(this,request,new Intent(this,AudiobookService.class).setAction(action),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+    private Notification notification(){
+        String title=tracks.isEmpty()?"Audiobook":tracks.get(index).name();
+        PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+        return new Notification.Builder(this,CHANNEL).setSmallIcon(R.drawable.ic_audio_menu).setContentTitle(title).setContentText("eBookAudioReader")
+            .setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PUBLIC)
+            .addAction(new Notification.Action.Builder(android.R.drawable.ic_media_previous,"Poprzedni",action(PREV,1)).build())
+            .addAction(new Notification.Action.Builder(android.R.drawable.ic_media_pause,"Pauza",action(PAUSE,2)).build())
+            .addAction(new Notification.Action.Builder(android.R.drawable.ic_media_next,"Następny",action(NEXT,3)).build())
+            .setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken()).setShowActionsInCompactView(0,1,2)).build();
+    }
+    private void refreshNotification(){if(foreground)getSystemService(NotificationManager.class).notify(NOTICE,notification());}
+    @Override public void onDestroy(){
+        save();ui.removeCallbacksAndMessages(null);serial++;scanner.shutdownNow();
+        manager.abandonAudioFocusRequest(focus);releasePlayer();session.release();listener=null;super.onDestroy();
+    }
+}
