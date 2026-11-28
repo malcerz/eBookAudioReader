@@ -66,15 +66,15 @@ public final class AudiobookService extends Service {
     }
     void setListener(Runnable callback){listener=callback;notifyListener();}
     private void notifyListener(){if(listener!=null)listener.run();}
-    boolean playing(){return wantsPlay||(ready&&player!=null&&player.isPlaying());}
+    boolean playing(){if(wantsPlay)return true;try{return ready&&player!=null&&player.isPlaying();}catch(IllegalStateException e){return false;}}
     boolean scanning(){return scanning;}
     String folder(){return folder;}
     String status(){return status;}
     List<Track> tracks(){return tracks;}
     int index(){return index;}
     float speed(){return speed;}
-    long duration(){return ready&&player!=null?Math.max(0,player.getDuration()):0;}
-    long position(){return ready&&player!=null?Math.max(0,player.getCurrentPosition()):position;}
+    long duration(){try{return ready&&player!=null?Math.max(0,player.getDuration()):0;}catch(IllegalStateException e){return 0;}}
+    long position(){try{return ready&&player!=null?Math.max(0,player.getCurrentPosition()):position;}catch(IllegalStateException e){return position;}}
     void selectBook(String key){
         if(key==null||key.equals(book))return;
         save();pause();releasePlayer();serial++;book=key;
@@ -101,7 +101,7 @@ public final class AudiobookService extends Service {
                 ui.post(()->{
                     if(token!=serial)return;
                     scanning=false;tracks=list;
-                    if(!oldTrack.isEmpty())for(int k=0;k<list.size();k++)if(list.get(k).uri().toString().equals(oldTrack)){index=k;break;}
+                    if(!oldTrack.isEmpty()){boolean found=false;for(int k=0;k<list.size();k++)if(list.get(k).uri().toString().equals(oldTrack)){index=k;found=true;break;}if(!found){index=0;position=0;}}
                     index=Math.max(0,Math.min(index,Math.max(0,list.size()-1)));
                     status=list.isEmpty()?"Brak obsługiwanych plików audio.":"";
                     if(reset||list.isEmpty())position=0;
@@ -152,7 +152,7 @@ public final class AudiobookService extends Service {
             });
             m.setOnCompletionListener(mp->{
                 if(player!=mp)return;
-                if(index+1<tracks.size()){index++;position=0;savePosition();prepare();}
+                if(index+1<tracks.size()){index++;position=0;savePosition();prepare();refreshNotification();}
                 else {position=Math.max(0,mp.getDuration());completed=true;pause();}
             });
             m.setOnErrorListener((mp,what,extra)->{if(player==mp)failure("Błąd odtwarzania ("+what+"/"+extra+")",null);return true;});
@@ -180,12 +180,12 @@ public final class AudiobookService extends Service {
     void selectTrack(int target){
         if(target<0||target>=tracks.size())return;
         boolean resume=playing();releasePlayer();index=target;position=0;completed=false;savePosition();
-        if(resume){wantsPlay=true;prepare();}else{state();notifyListener();}
+        if(resume){wantsPlay=true;prepare();refreshNotification();}else{state();notifyListener();}
     }
     void seek(long ms){
         if(!ready||player==null)return;
         position=Math.max(0,Math.min(ms,duration()));
-        player.seekTo(position,MediaPlayer.SEEK_CLOSEST);savePosition();state();notifyListener();
+        try{player.seekTo(position,MediaPlayer.SEEK_CLOSEST);savePosition();state();notifyListener();}catch(IllegalStateException e){failure("Błąd przewijania audio",e);}
     }
     void setSpeed(float v){
         speed=Math.max(1f,Math.min(2f,v));
@@ -196,7 +196,7 @@ public final class AudiobookService extends Service {
     }
     private void failure(String message,Exception e){
         status=message+(e==null||e.getMessage()==null?"":": "+e.getMessage());
-        pause();releasePlayer();notifyListener();
+        releasePlayer();pause();notifyListener();
     }
     private void releasePlayer(){
         if(player!=null){player.release();player=null;}

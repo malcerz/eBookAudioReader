@@ -17,6 +17,13 @@ public final class WhisperSettingsActivity extends Activity {
         ScrollView scroll=new ScrollView(this);LinearLayout panel=new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);int p=(int)(16*getResources().getDisplayMetrics().density);panel.setPadding(p,p,p,p);
         scroll.addView(panel);setContentView(scroll);
+        if(android.os.Build.VERSION.SDK_INT>=30){
+            getWindow().setDecorFitsSystemWindows(false);
+            scroll.setOnApplyWindowInsetsListener((v,insets)->{
+                android.graphics.Insets bars=insets.getInsets(android.view.WindowInsets.Type.systemBars()|android.view.WindowInsets.Type.displayCutout());
+                v.setPadding(bars.left,bars.top,bars.right,bars.bottom);return insets;
+            });scroll.requestApplyInsets();
+        }
         TextView title=new TextView(this);title.setText("Whisper – wybór modelu");title.setTextSize(22);panel.addView(title);
         current=new TextView(this);current.setTextSize(16);panel.addView(current);refresh();
         Button pick=new Button(this);pick.setText("Wybierz lokalny model .bin");panel.addView(pick);
@@ -46,7 +53,9 @@ public final class WhisperSettingsActivity extends Activity {
         }
         try(InputStream in=getContentResolver().openInputStream(uri)){
             if(in==null)throw new IOException("Brak dostępu");
-            byte[] magic=new byte[4];if(in.read(magic)!=4)throw new IOException("Niepoprawny plik modelu");
+            byte[] magic=new byte[4];new DataInputStream(in).readFully(magic);
+            // whisper.cpp GGML models use the little-endian 0x67676d6c magic.
+            if(!java.util.Arrays.equals(magic,new byte[]{0x6c,0x6d,0x67,0x67}))throw new IOException("To nie jest model Whisper GGML (.bin)");
             getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);
             String old=prefs.getString("model_uri","");
             prefs.edit().putString("model_uri",uri.toString()).putString("model_name",name).apply();
