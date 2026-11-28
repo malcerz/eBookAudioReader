@@ -6,8 +6,11 @@ android {
         applicationId 'pl.malcerz.ebookaudioreader'
         minSdk 29
         targetSdk 35
-        versionCode 3
-        versionName '0.2.0-p2'
+        versionCode (System.getenv('GITHUB_RUN_NUMBER') ? 1000 + Integer.parseInt(System.getenv('GITHUB_RUN_NUMBER')) : 4)
+        versionName '0.3.0'
+    }
+    buildTypes {
+        release { minifyEnabled false }
     }
     compileOptions {
         coreLibraryDesugaringEnabled true

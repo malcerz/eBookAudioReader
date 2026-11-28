@@ -27,12 +27,14 @@ public final class MainActivity extends Activity implements ReaderView.Listener 
     private final ExecutorService io=Executors.newSingleThreadExecutor();
     private SharedPreferences prefs;
     private ReaderView reader;
+    private LinearLayout root, toolbar;
+    private boolean controlsVisible;
     private int active;
     private boolean simulate, loading;
     private static final String DEMO=repeatDemo("To jest przykładowy tekst, który powinien opływać wycięcie aparatu w ekranie. "
         +"Po lewej i po prawej stronie otworu pozostają niezależne fragmenty tego samego wiersza. "
         +"Kolejne wiersze wykorzystują całą dostępną szerokość. Zażółć gęślą jaźń.\n\n"
-        +"Dotknij dolnych 20% ekranu, aby przejść dalej, lub górnych 20%, aby wrócić. Przesuń palcem pionowo, aby przewinąć tekst. Dotknij środka, aby otworzyć menu. "
+        +"Dotknij dolnych 20% ekranu, aby przejść dalej, lub górnych 20%, aby wrócić. Przesuń palcem pionowo, aby przewinąć tekst. Dotknij środka, aby pokazać lub schować pasek menu. "
         +"Przytrzymaj słowo, aby zobaczyć jego pozycję w tekście.\n\n");
     private static String repeatDemo(String sample) {
         StringBuilder b = new StringBuilder(sample.length()*35);
@@ -53,31 +55,112 @@ public final class MainActivity extends Activity implements ReaderView.Listener 
         if(Build.VERSION.SDK_INT>=30) getWindow().setDecorFitsSystemWindows(false);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         reader=new ReaderView(this,this);
-        setContentView(reader);
+        controlsVisible=state!=null && state.getBoolean("controlsVisible",false);
+        root=new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(0xffeeeeee);
+        root.addView(reader,new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,0,1f));
+        toolbar=new LinearLayout(this);
+        toolbar.setOrientation(LinearLayout.HORIZONTAL);
+        toolbar.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        toolbar.setBackgroundColor(0xffeeeeee);
+        toolbar.setElevation(reader.dp(2));
+        toolbarButton("Otwórz",this::openBook);
+        toolbarButton("Profil",this::chooseProfile);
+        toolbarButton("Ustawienia",this::editProfile);
+        toolbarButton("Więcej",this::moreMenu);
+        root.addView(toolbar,new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,Math.round(reader.dp(52))));
+        root.setOnApplyWindowInsetsListener((v,insets)->{
+            applyInsets(insets);
+            return insets;
+        });
+        getWindow().setStatusBarColor(Color.TRANSPARENT);
+        getWindow().setNavigationBarColor(Color.TRANSPARENT);
+        if(Build.VERSION.SDK_INT>=29) getWindow().setNavigationBarContrastEnforced(true);
+        setContentView(root);
         reader.setProfile(Profile.load(prefs,active));
         reader.setSimulate(simulate);
         reader.setBook(DEMO,0);
-        fullscreen();
+        applyScreenMode();
         File file=new File(getFilesDir(),"book.txt");
         if(file.exists()) loadSaved(file);
         else reader.setBook(DEMO,prefs.getInt("offset",0));
     }
-    private void fullscreen() {
+    private void toolbarButton(String text,Runnable action) {
+        Button b=new Button(this,null,android.R.attr.borderlessButtonStyle);
+        b.setText(text); b.setTextColor(0xff222222); b.setAllCaps(false);
+        b.setTextSize(13); b.setMinWidth(0); b.setMinimumWidth(0);
+        b.setPadding(0,0,0,0);
+        b.setOnClickListener(v->action.run());
+        toolbar.addView(b,new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.MATCH_PARENT,1f));
+    }
+    private void applyInsets(WindowInsets insets) {
+        if(root==null) return;
+        int left=0,top=0,right=0,bottom=0;
+        if(controlsVisible && insets!=null) {
+            if(Build.VERSION.SDK_INT>=30) {
+                android.graphics.Insets bars=insets.getInsetsIgnoringVisibility(
+                    WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
+                left=bars.left; top=bars.top; right=bars.right; bottom=bars.bottom;
+            } else {
+                left=insets.getStableInsetLeft(); top=insets.getStableInsetTop();
+                right=insets.getStableInsetRight(); bottom=insets.getStableInsetBottom();
+                android.view.DisplayCutout c=insets.getDisplayCutout();
+                if(c!=null) {
+                    left=Math.max(left,c.getSafeInsetLeft());
+                    top=Math.max(top,c.getSafeInsetTop());
+                    right=Math.max(right,c.getSafeInsetRight());
+                    bottom=Math.max(bottom,c.getSafeInsetBottom());
+                }
+            }
+        }
+        if(root.getPaddingLeft()!=left||root.getPaddingTop()!=top||
+                root.getPaddingRight()!=right||root.getPaddingBottom()!=bottom)
+            root.setPadding(left,top,right,bottom);
+    }
+    private void applyScreenMode() {
+        if(root==null) return;
+        toolbar.setVisibility(controlsVisible?View.VISIBLE:View.GONE);
         if(Build.VERSION.SDK_INT>=30) {
             WindowInsetsController c=getWindow().getInsetsController();
             if(c!=null) {
-                c.hide(WindowInsets.Type.systemBars());
-                c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                c.setSystemBarsBehavior(controlsVisible
+                        ?WindowInsetsController.BEHAVIOR_DEFAULT
+                        :WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                if(controlsVisible) {
+                    c.setSystemBarsAppearance(
+                        WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|
+                        WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
+                        WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|
+                        WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
+                    c.show(WindowInsets.Type.systemBars());
+                } else c.hide(WindowInsets.Type.systemBars());
             }
-        } else getWindow().getDecorView().setSystemUiVisibility(
-            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_FULLSCREEN
-            |View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-            |View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
-        reader.requestApplyInsets();
+        } else {
+            int layout=View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|
+                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_LAYOUT_STABLE;
+            getWindow().getDecorView().setSystemUiVisibility(controlsVisible
+                ?layout|View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+                :layout|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_FULLSCREEN|
+                    View.SYSTEM_UI_FLAG_HIDE_NAVIGATION);
+        }
+        applyInsets(root.getRootWindowInsets());
+        root.requestApplyInsets();
     }
     @Override public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-        if(hasFocus && reader!=null) fullscreen();
+        if(hasFocus && root!=null) applyScreenMode();
+    }
+    @Override protected void onSaveInstanceState(Bundle state) {
+        state.putBoolean("controlsVisible",controlsVisible);
+        super.onSaveInstanceState(state);
+    }
+    @Override public void onBackPressed() {
+        if(controlsVisible) { controlsVisible=false; applyScreenMode(); }
+        else super.onBackPressed();
     }
     @Override public void position(int offset) { prefs.edit().putInt("offset",offset).apply(); }
     @Override public void word(String word,int start,int end) {
@@ -112,22 +195,31 @@ public final class MainActivity extends Activity implements ReaderView.Listener 
     }
     @Override public void menu() {
         if(loading) { Toast.makeText(this,"Wczytywanie tekstu",Toast.LENGTH_SHORT).show(); return; }
-        String[] items={"Otwórz EPUB / MOBI / TXT","Wybierz profil","Edytuj profil: "+Profile.load(prefs,active).name,
-                simulate?"Wyłącz symulację aparatu":"Włącz symulację aparatu",
-                "Wróć do tekstu testowego","Pozycja: "+reader.getAnchor()+" / "+reader.length()};
-        new AlertDialog.Builder(this).setTitle("eBookAudioReader 0.2.0").setItems(items,(d,i)-> {
+        controlsVisible=!controlsVisible;
+        applyScreenMode();
+    }
+    private void openBook() {
+        if(loading) return;
+        Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        startActivityForResult(intent,OPEN);
+    }
+    private void moreMenu() {
+        if(loading) return;
+        String[] items={simulate?"Wyłącz symulację aparatu":"Włącz symulację aparatu",
+                "Wróć do tekstu testowego","Pozycja: "+reader.getAnchor()+" / "+reader.length(),
+                "Pełny ekran"};
+        new AlertDialog.Builder(this).setTitle("eBookAudioReader 0.3.0").setItems(items,(d,i)-> {
             switch(i) {
-                case 0 -> { Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT);
-                    intent.addCategory(Intent.CATEGORY_OPENABLE); intent.setType("*/*");
-                    startActivityForResult(intent,OPEN); }
-                case 1 -> chooseProfile();
-                case 2 -> editProfile();
-                case 3 -> { simulate=!simulate; prefs.edit().putBoolean("simulate",simulate).apply();
+                case 0 -> { simulate=!simulate; prefs.edit().putBoolean("simulate",simulate).apply();
                     reader.setSimulate(simulate); }
-                case 4 -> new AlertDialog.Builder(this).setMessage("Zastąpić aktualny tekst przykładem?")
+                case 1 -> new AlertDialog.Builder(this).setMessage("Zastąpić aktualny tekst przykładem?")
                     .setNegativeButton("Anuluj",null).setPositiveButton("Tak",(a,b)->{
                         new File(getFilesDir(),"book.txt").delete(); reader.setBook(DEMO,0); position(0);
+                        controlsVisible=false; applyScreenMode();
                     }).show();
+                case 3 -> { controlsVisible=false; applyScreenMode(); }
                 default -> {}
             }
         }).show();
@@ -157,7 +249,7 @@ public final class MainActivity extends Activity implements ReaderView.Listener 
                 Files.move(tmp.toPath(),new File(getFilesDir(),"book.txt").toPath(),
                     java.nio.file.StandardCopyOption.REPLACE_EXISTING);
                 runOnUiThread(() -> { if(!isDestroyed()) {
-                    reader.setBook(s,0); position(0); loading=false; fullscreen();
+                    reader.setBook(s,0); position(0); loading=false; controlsVisible=false; applyScreenMode();
                 }});
             } catch(Exception e) { tmp.delete(); error(e); }
             finally { source.delete(); }

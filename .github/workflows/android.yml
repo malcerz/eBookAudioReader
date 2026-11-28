@@ -1,4 +1,4 @@
-name: Build Android APK
+name: Build Android Release APK
 on:
   push:
     branches: [main]
@@ -22,22 +22,56 @@ jobs:
           gradle-version: '8.9'
       - name: Install Android SDK
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
-      - name: Test and build
-        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
-      - name: Prepare APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk eBookAudioReader-P2-debug.apk
+      - name: Test and build Release
+        run: gradle --no-daemon :app:testReleaseUnitTest :app:assembleRelease
+      - name: Sign and verify Release APK
+        id: sign
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$KEYSTORE_BASE64" || -z "$KEYSTORE_PASSWORD" || -z "$KEY_ALIAS" || -z "$KEY_PASSWORD" ]]; then
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Release built, but signing secrets are incomplete. No installable APK will be published."
+            echo "Release unsigned: add KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD in repository Actions secrets, then rerun." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          keyfile="$(mktemp "$RUNNER_TEMP/ebook-key.XXXXXX")"
+          trap 'rm -f "$keyfile"' EXIT
+          chmod 600 "$keyfile"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$keyfile"
+          keytool -list -keystore "$keyfile" -storepass:env KEYSTORE_PASSWORD -alias "$KEY_ALIAS" >/dev/null
+          signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          "$signer" sign --ks "$keyfile" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD --out eBookAudioReader-release.apk app/build/outputs/apk/release/app-release-unsigned.apk
+          "$signer" verify --verbose eBookAudioReader-release.apk
+          expected="$(keytool -exportcert -keystore "$keyfile" -storepass:env KEYSTORE_PASSWORD -alias "$KEY_ALIAS" | sha256sum | awk '{print $1}')"
+          actual="$("$signer" verify --print-certs eBookAudioReader-release.apk | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | tr -d ':[:space:]')"
+          test -n "$actual" && test "$actual" = "$expected"
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+          echo "Release signed and verified. Certificate SHA-256: $actual" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
+        if: steps.sign.outputs.signed == 'false'
         with:
-          name: eBookAudioReader-P2-debug
-          path: eBookAudioReader-P2-debug.apk
+          name: eBookAudioReader-release-UNSIGNED
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error
-      - name: Publish test release
+      - uses: actions/upload-artifact@v4
+        if: steps.sign.outputs.signed == 'true'
+        with:
+          name: eBookAudioReader-release
+          path: eBookAudioReader-release.apk
+          if-no-files-found: error
+      - name: Publish signed release
+        if: steps.sign.outputs.signed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="p2-build-${GITHUB_RUN_NUMBER}"
+          tag="v0.3.0-build-${GITHUB_RUN_NUMBER}"
           if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" eBookAudioReader-P2-debug.apk --clobber
+            gh release upload "$tag" eBookAudioReader-release.apk --clobber
           else
-            gh release create "$tag" eBookAudioReader-P2-debug.apk --target "$GITHUB_SHA" --title "eBookAudioReader P2 – build ${GITHUB_RUN_NUMBER}" --notes "Testowy APK debug. EPUB/MOBI/TXT, płynne przewijanie pionowe, profile, polska typografia, opływanie aparatu. Bez audio. Commit: $GITHUB_SHA" --prerelease
+            gh release create "$tag" eBookAudioReader-release.apk --target "$GITHUB_SHA" --title "eBookAudioReader 0.3.0 – build ${GITHUB_RUN_NUMBER}" --notes "Podpisany APK Release. Menu w stylu AlReader: dotknięcie środka przełącza tryb pełnoekranowy i dolny pasek. EPUB/MOBI/TXT. Commit: $GITHUB_SHA" --prerelease
           fi

@@ -34,3 +34,7 @@ Domyślne justowanie, dzielenie polskich wyrazów również przy aparacie. Wzorc
 
 ## P2 – EPUB/MOBI i przewijanie
 EPUB 2/3 (HTML/XHTML w kolejności spine), klasyczny MOBI/KF7 (PalmDOC, HUFF/CDIC, bez DRM), TXT UTF-8. Import tekstu bez ilustracji, CSS i formatowania wydawcy; samodzielny KF8/AZW3 jeszcze nieobsługiwany. MOBI HUFF/CDIC zaadaptowano z foliate-js (MIT, John Factotum 2022), licencja w assets. Limit 64 MiB pliku, 16 MiB tekstu. Górne 20% ekranu: poprzednia strona, dolne 20%: następna, środek: menu. Pionowe przesuwanie przesuwa pikselowo tekst między stronami; podczas ruchu stałe wykluczenie aparatu, po puszczeniu reflow do najbliższego wiersza. Bez bezwładności w P2. Suwak szarości 0–255 z próbką. Aktualny APK: eBookAudioReader-P2-debug.apk.
+
+## 0.3.0 – tryb pełnoekranowy i podpis Release
+Dotknięcie środka przełącza pełny ekran i tryb z paskami systemowymi oraz dolnym menu (Otwórz, Profil, Ustawienia, Więcej). Menu zajmuje osobne miejsce nad systemową nawigacją, nie zasłania tekstu. Pozycja czytania pozostaje taka sama. Przycisk Wstecz zamyka menu. Góra/dół 20% i gest pionowy bez zmian.
+GitHub Actions buduje assembleRelease i testReleaseUnitTest. Publikacja wyłącznie po podpisaniu stałym kluczem i sprawdzeniu certyfikatu. Wymagane repozytoryjne Actions secrets: KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD. Bez nich dostępny jest wyłącznie nieinstalowalny unsigned artifact, bez publikacji w Releases. CI versionCode = 1000 + GITHUB_RUN_NUMBER. Pierwsza instalacja po przejściu z innego podpisu wymaga usunięcia Debug.

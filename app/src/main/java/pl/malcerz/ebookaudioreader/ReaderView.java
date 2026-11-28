@@ -81,7 +81,7 @@ final class ReaderView extends View {
             }
             @Override public void onLongPress(MotionEvent e) { selectWord(e.getX(), e.getY()); }
         });
-        setContentDescription("Czytnik. Górne i dolne 20 procent ekranu zmienia stronę, środek otwiera menu. Przesuń pionowo, aby przewinąć.");
+        setContentDescription("Czytnik. Górne i dolne 20 procent ekranu zmienia stronę, środek przełącza pełny ekran i dolne menu. Przesuń pionowo, aby przewinąć.");
     }
 
     float dp(float v) { return v * getResources().getDisplayMetrics().density; }
