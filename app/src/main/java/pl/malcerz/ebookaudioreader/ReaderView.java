@@ -43,6 +43,7 @@ final class ReaderView extends View {
     private List<Slots.Hole> actual = new ArrayList<>();
     private String text = "";
     private int anchor;
+    private int matchStart=-1,matchEnd=-1;
     private Profile profile;
     private Page page = new Page(0, java.util.Collections.emptyList(),java.util.Collections.emptyList(),0);
     private final ArrayList<Strip> strips=new ArrayList<>();
@@ -87,6 +88,7 @@ final class ReaderView extends View {
     float dp(float v) { return v * getResources().getDisplayMetrics().density; }
     void setBook(String value, int offset) {
         text = value;
+        matchStart=matchEnd=-1;
         breaks.setText(text); graphemes.setText(text); words.setText(text);
         anchor = Math.max(0, Math.min(offset, Math.max(0, text.length()-1)));
         if (anchor > 0 && !graphemes.isBoundary(anchor)) anchor = graphemes.preceding(anchor);
@@ -95,6 +97,45 @@ final class ReaderView extends View {
     }
     int getAnchor() { return anchor; }
     int length() { return text.length(); }
+    double progressPercent() {
+        return text.isEmpty()?0:100.0*anchor/text.length();
+    }
+    private void jumpTo(int offset) {
+        int clamped=Math.max(0,Math.min(offset,Math.max(0,text.length()-1)));
+        if(clamped>0&&!graphemes.isBoundary(clamped))clamped=graphemes.preceding(clamped);
+        anchor=clamped;
+        history.clear();changed();listener.position(anchor);
+    }
+    void jumpPercent(double percent) {
+        matchStart=matchEnd=-1;
+        if(text.isEmpty())return;
+        if(percent>=100) {
+            int target=text.length();
+            int cursor=priorStart(target);
+            while(cursor<target) {
+                Page p=layout(cursor);
+                if(p.end()<=cursor||p.end()>=target)break;
+                cursor=p.end();
+            }
+            jumpTo(cursor);return;
+        }
+        int target=(int)Math.floor(text.length()*percent/100.0);
+        if(target>0&&target<text.length()&&!words.isBoundary(target)){
+            int start=words.preceding(target);if(start!=BreakIterator.DONE)target=start;
+        }
+        jumpTo(target);
+    }
+    int findText(String query,int from,boolean forward) {
+        return ReadingPosition.find(text,query,from,forward);
+    }
+    void showMatch(int start,int length) {
+        matchStart=start;matchEnd=Math.min(text.length(),start+length);
+        int target=start;
+        if(target>0&&!words.isBoundary(target)){
+            int before=words.preceding(target);if(before!=BreakIterator.DONE)target=before;
+        }
+        jumpTo(target);
+    }
     void setProfile(Profile p) { profile = p; history.clear(); changed(); }
     void setSimulate(boolean value) { simulate = value; history.clear(); changed(); }
     private void changed() { dragging=false; strips.clear(); dirty = true; invalidate(); }
@@ -104,7 +145,12 @@ final class ReaderView extends View {
         DisplayCutout cutout = insets == null ? null : insets.getDisplayCutout();
         int[] loc = new int[2]; getLocationOnScreen(loc);
         if (cutout != null) for (Rect r : cutout.getBoundingRects()) {
-            holes.add(new Slots.Hole(r.left-loc[0],r.top-loc[1],r.right-loc[0],r.bottom-loc[1]));
+            // A compact interior cutout is a punch-hole, not an edge notch.
+            boolean compact=r.width()>0&&r.height()>0
+                    &&r.width()<=r.height()*1.7f&&r.height()<=r.width()*1.7f
+                    &&(r.left>0&&r.right<getResources().getDisplayMetrics().widthPixels
+                      ||r.top>0&&r.bottom<getResources().getDisplayMetrics().heightPixels);
+            holes.add(new Slots.Hole(r.left-loc[0],r.top-loc[1],r.right-loc[0],r.bottom-loc[1],compact));
         }
         if (!holes.equals(actual)) { actual = holes; history.clear(); changed(); }
     }
@@ -113,9 +159,10 @@ final class ReaderView extends View {
         post(() -> updateCutout(getRootWindowInsets()));
     }
     private List<Slots.Hole> holes() {
-        List<Slots.Hole> result = new ArrayList<>(actual);
+        List<Slots.Hole> result = new ArrayList<>();
+        for(Slots.Hole h:actual) result.add(h.scaled(profile==null?1:profile.cutoutScale/100f));
         if (simulate) result.add(new Slots.Hole(getWidth()/2f-dp(13),0,
-                getWidth()/2f+dp(13),dp(26)));
+                getWidth()/2f+dp(13),dp(26),true).scaled(profile==null?1:profile.cutoutScale/100f));
         return result;
     }
     private void configure() {
@@ -207,7 +254,7 @@ final class ReaderView extends View {
         int pos=start;
         for(float y=top; y+glyphHeight<=bottom+.01f && pos<limit; y+=step) {
             rows.add(new Row(pos,y-top));
-            List<Slots.Span> spans=Slots.forRow(left,right,y,y+glyphHeight,holes,dp(profile.clearance));
+            List<Slots.Span> spans=Slots.forRow(left,right,y-fm.top+fm.ascent,y-fm.top+fm.descent,holes,dp(profile.clearance));
             if(spans.isEmpty()) continue;
             pos=skipSpaces(pos);
             if(pos>=limit) break;
@@ -217,7 +264,7 @@ final class ReaderView extends View {
             boolean full=spans.size()==1 && spans.get(0).left()==left && spans.get(0).right()==right;
             for(Slots.Span span:spans) {
                 if(pos>=paraEnd) break;
-                float x=span.left()+dp(1), r=span.right()-dp(1);
+                float x=span.left()+dp(.5f), r=span.right()-dp(.5f);
                 if(r<=x) continue;
                 Fit fit=fit(pos,paraEnd,r-x,full);
                 int end=fit.end();
@@ -261,7 +308,14 @@ final class ReaderView extends View {
             if(run.bottom()+offset<0||run.top()+offset>getHeight()) continue;
             paint.setWordSpacing(dp(profile.words)+run.extra());
             canvas.save();
-            canvas.clipRect(run.left()-dp(1),run.top()+offset,run.right()+dp(1),run.bottom()+offset);
+            canvas.clipRect(run.left()-dp(.5f),run.top()+offset,run.right()+dp(.5f),run.bottom()+offset);
+            int a=Math.max(run.start(),matchStart), b=Math.min(run.end(),matchEnd);
+            if(matchStart>=0&&b>a){
+                float x1=run.left()+paint.measureText(text,run.start(),a);
+                float x2=run.left()+paint.measureText(text,run.start(),b);
+                mask.setColor(profile.gray>127?0xff73571b:0xffffd66b);
+                canvas.drawRect(x1,run.top()+offset,x2,run.bottom()+offset,mask);
+            }
             canvas.drawText(display(run.start(),run.end(),run.hyphen()),run.left(),run.baseline()+offset,paint);
             canvas.restore();
         }
@@ -278,7 +332,11 @@ final class ReaderView extends View {
             // Reflow around it is restored after the gesture, not recalculated every frame.
             for(Slots.Hole h:holes()) {
                 float c=dp(profile.clearance);
-                canvas.clipOutRect(h.left()-c,h.top()-c,h.right()+c,h.bottom()+c);
+                if(h.rounded()) {
+                    android.graphics.Path path=new android.graphics.Path();
+                    path.addOval(h.left()-c,h.top()-c,h.right()+c,h.bottom()+c,android.graphics.Path.Direction.CW);
+                    canvas.clipOutPath(path);
+                } else canvas.clipOutRect(h.left()-c,h.top()-c,h.right()+c,h.bottom()+c);
             }
             for(Strip strip:strips) drawPage(canvas,strip.page(),strip.origin()-scrollY);
             canvas.restore();

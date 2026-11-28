@@ -28,6 +28,9 @@ public final class MainActivity extends Activity implements ReaderView.Listener 
     private SharedPreferences prefs;
     private ReaderView reader;
     private LinearLayout root, toolbar;
+    private TextView progressLabel;
+    private String lastSearch="";
+    private int searchOffset=-1;
     private boolean controlsVisible;
     private int active;
     private boolean simulate, loading;
@@ -66,12 +69,14 @@ public final class MainActivity extends Activity implements ReaderView.Listener 
         toolbar.setGravity(android.view.Gravity.CENTER_VERTICAL);
         toolbar.setBackgroundColor(0xffeeeeee);
         toolbar.setElevation(reader.dp(2));
-        toolbarButton("Otwórz",this::openBook);
-        toolbarButton("Profil",this::chooseProfile);
-        toolbarButton("Ustawienia",this::editProfile);
-        toolbarButton("Więcej",this::moreMenu);
+        toolbarIcon(R.drawable.ic_open,"Otwórz książkę",this::openBook,null,false);
+        toolbarIcon(R.drawable.ic_profile,"Zmień profil",this::chooseProfile,this::editProfile,false);
+        toolbarIcon(R.drawable.ic_smaller,"Mniejsza czcionka",()->changeFont(-1),null,false);
+        toolbarIcon(R.drawable.ic_larger,"Większa czcionka",()->changeFont(1),null,false);
+        toolbarIcon(R.drawable.ic_search,"Szukaj w tekście",this::searchDialog,null,false);
+        toolbarIcon(R.drawable.ic_position,"Przejdź do pozycji",this::positionDialog,this::moreMenu,true);
         root.addView(toolbar,new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,Math.round(reader.dp(52))));
+                LinearLayout.LayoutParams.MATCH_PARENT,Math.round(reader.dp(56))));
         root.setOnApplyWindowInsetsListener((v,insets)->{
             applyInsets(insets);
             return insets;
@@ -88,14 +93,118 @@ public final class MainActivity extends Activity implements ReaderView.Listener 
         if(file.exists()) loadSaved(file);
         else reader.setBook(DEMO,prefs.getInt("offset",0));
     }
-    private void toolbarButton(String text,Runnable action) {
-        Button b=new Button(this,null,android.R.attr.borderlessButtonStyle);
-        b.setText(text); b.setTextColor(0xff222222); b.setAllCaps(false);
-        b.setTextSize(13); b.setMinWidth(0); b.setMinimumWidth(0);
-        b.setPadding(0,0,0,0);
-        b.setOnClickListener(v->action.run());
-        toolbar.addView(b,new LinearLayout.LayoutParams(0,
-                LinearLayout.LayoutParams.MATCH_PARENT,1f));
+    private void toolbarIcon(int res,String description,Runnable action,Runnable longAction,boolean progress) {
+        LinearLayout cell=new LinearLayout(this);
+        cell.setOrientation(LinearLayout.VERTICAL);
+        cell.setGravity(android.view.Gravity.CENTER);
+        cell.setContentDescription(description);
+        cell.setTooltipText(description);
+        android.util.TypedValue selectable=new android.util.TypedValue();
+        getTheme().resolveAttribute(android.R.attr.selectableItemBackground,selectable,true);
+        cell.setBackgroundResource(selectable.resourceId);
+        cell.setClickable(true); cell.setFocusable(true);
+        ImageView image=new ImageView(this);
+        image.setImageResource(res);
+        image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        cell.addView(image,new LinearLayout.LayoutParams(Math.round(reader.dp(24)),Math.round(reader.dp(24))));
+        if(progress) {
+            progressLabel=new TextView(this);
+            progressLabel.setTextColor(0xff222222);
+            progressLabel.setTextSize(11);
+            progressLabel.setGravity(android.view.Gravity.CENTER);
+            progressLabel.setIncludeFontPadding(false);
+            progressLabel.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            cell.addView(progressLabel,new LinearLayout.LayoutParams(-1,-2));
+            progressLabel.setText("0,0%");
+        }
+        cell.setOnClickListener(v->action.run());
+        if(longAction!=null) cell.setOnLongClickListener(v->{longAction.run();return true;});
+        toolbar.addView(cell,new LinearLayout.LayoutParams(0,-1,1f));
+    }
+    private void updateProgress() {
+        if(progressLabel==null||reader==null) return;
+        String value=String.format(new Locale("pl"),"%.1f%%",reader.progressPercent());
+        progressLabel.setText(value);
+        ((View)progressLabel.getParent()).setContentDescription("Przejdź do pozycji. Postęp "+value);
+    }
+    private void changeFont(int delta) {
+        if(loading) return;
+        Profile p=Profile.load(prefs,active);
+        p.size=Math.max(12,Math.min(40,p.size+delta));
+        p.save(prefs,active);
+        reader.setProfile(p);
+        updateProgress();
+    }
+    private void positionDialog() {
+        if(loading||reader.length()==0) return;
+        LinearLayout panel=new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        int pad=Math.round(reader.dp(16));panel.setPadding(pad,pad,pad,pad);
+        TextView hint=new TextView(this); hint.setText("Pozycja w książce (0–100%)");
+        panel.addView(hint);
+        EditText input=new EditText(this);
+        input.setSingleLine(true); input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        input.setText(String.format(Locale.ROOT,"%.1f",reader.progressPercent()));
+        panel.addView(input);
+        SeekBar seek=new SeekBar(this);seek.setMax(1000);
+        seek.setProgress((int)Math.round(reader.progressPercent()*10));
+        panel.addView(seek);
+        final boolean[] syncing={false};
+        seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onProgressChanged(SeekBar s,int progress,boolean user) {
+                if(!user||syncing[0])return;
+                syncing[0]=true;input.setText(String.format(Locale.ROOT,"%.1f",progress/10.0));syncing[0]=false;
+            }
+            public void onStartTrackingTouch(SeekBar s){}
+            public void onStopTrackingTouch(SeekBar s){}
+        });
+        input.addTextChangedListener(new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+            public void onTextChanged(CharSequence s,int start,int before,int count){
+                if(syncing[0])return;
+                try { double v=Double.parseDouble(s.toString().replace(',','.')); if(v>=0&&v<=100)seek.setProgress((int)Math.round(v*10)); }catch(NumberFormatException ignored){}
+            }
+            public void afterTextChanged(android.text.Editable e){}
+        });
+        AlertDialog d=new AlertDialog.Builder(this).setTitle("Przejdź do pozycji").setView(panel)
+                .setNegativeButton("Anuluj",null).setPositiveButton("Przejdź",null).create();
+        d.setOnShowListener(v->d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(b->{
+            try {
+                double percent=Double.parseDouble(input.getText().toString().trim().replace(',','.'));
+                if(!Double.isFinite(percent)||percent<0||percent>100)throw new NumberFormatException();
+                searchOffset=-1;reader.jumpPercent(percent);
+                controlsVisible=false;applyScreenMode();d.dismiss();
+            } catch(NumberFormatException ex){input.setError("Podaj liczbę od 0 do 100");}
+        }));
+        d.show();
+    }
+    private void searchDialog() {
+        if(loading||reader.length()==0)return;
+        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);
+        int pad=Math.round(reader.dp(16));panel.setPadding(pad,pad,pad,pad);
+        EditText input=new EditText(this);input.setSingleLine(true);
+        input.setHint("Słowo lub fraza");input.setText(lastSearch);panel.addView(input);
+        TextView result=new TextView(this);panel.addView(result);
+        AlertDialog d=new AlertDialog.Builder(this).setTitle("Szukaj w książce").setView(panel)
+                .setNegativeButton("Zamknij",null).setNeutralButton("Wstecz",null)
+                .setPositiveButton("Dalej",null).create();
+        java.util.function.Consumer<Boolean> find=forward->{
+            String query=input.getText().toString().trim();
+            if(query.isEmpty()){input.setError("Wpisz szukaną frazę");return;}
+            if(!query.equals(lastSearch)){searchOffset=-1;lastSearch=query;}
+            int from=searchOffset<0?reader.getAnchor():searchOffset+(forward?1:-1);
+            int found=reader.findText(query,from,forward);
+            if(found<0){result.setText("Nie znaleziono frazy w książce.");return;}
+            searchOffset=found;
+            reader.showMatch(found,query.length());
+            // Reflow the reader immediately; the dialog can be reopened for the next match.
+            controlsVisible=false;applyScreenMode();d.dismiss();
+        };
+        d.setOnShowListener(v->{
+            d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(b->find.accept(true));
+            d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(b->find.accept(false));
+        });
+        d.show();
     }
     private void applyInsets(WindowInsets insets) {
         if(root==null) return;
@@ -124,6 +233,7 @@ public final class MainActivity extends Activity implements ReaderView.Listener 
     private void applyScreenMode() {
         if(root==null) return;
         toolbar.setVisibility(controlsVisible?View.VISIBLE:View.GONE);
+        updateProgress();
         if(Build.VERSION.SDK_INT>=30) {
             WindowInsetsController c=getWindow().getInsetsController();
             if(c!=null) {
@@ -162,7 +272,7 @@ public final class MainActivity extends Activity implements ReaderView.Listener 
         if(controlsVisible) { controlsVisible=false; applyScreenMode(); }
         else super.onBackPressed();
     }
-    @Override public void position(int offset) { prefs.edit().putInt("offset",offset).apply(); }
+    @Override public void position(int offset) { prefs.edit().putInt("offset",offset).apply(); updateProgress(); }
     @Override public void word(String word,int start,int end) {
         Toast.makeText(this,word+" ["+start+"–"+end+")",Toast.LENGTH_SHORT).show();
     }
@@ -172,7 +282,7 @@ public final class MainActivity extends Activity implements ReaderView.Listener 
         io.execute(() -> {
             try {
                 String s=decode(Files.readAllBytes(file.toPath()));
-                runOnUiThread(() -> { if(!isDestroyed()){ reader.setBook(s,pos); loading=false; } });
+                runOnUiThread(() -> { if(!isDestroyed()){ reader.setBook(s,pos); loading=false; updateProgress(); } });
             } catch(Exception e) { error(e); }
         });
     }
@@ -210,13 +320,13 @@ public final class MainActivity extends Activity implements ReaderView.Listener 
         String[] items={simulate?"Wyłącz symulację aparatu":"Włącz symulację aparatu",
                 "Wróć do tekstu testowego","Pozycja: "+reader.getAnchor()+" / "+reader.length(),
                 "Pełny ekran"};
-        new AlertDialog.Builder(this).setTitle("eBookAudioReader 0.3.0").setItems(items,(d,i)-> {
+        new AlertDialog.Builder(this).setTitle("eBookAudioReader 0.3.1").setItems(items,(d,i)-> {
             switch(i) {
                 case 0 -> { simulate=!simulate; prefs.edit().putBoolean("simulate",simulate).apply();
                     reader.setSimulate(simulate); }
                 case 1 -> new AlertDialog.Builder(this).setMessage("Zastąpić aktualny tekst przykładem?")
                     .setNegativeButton("Anuluj",null).setPositiveButton("Tak",(a,b)->{
-                        new File(getFilesDir(),"book.txt").delete(); reader.setBook(DEMO,0); position(0);
+                        new File(getFilesDir(),"book.txt").delete(); searchOffset=-1; lastSearch=""; reader.setBook(DEMO,0); position(0);
                         controlsVisible=false; applyScreenMode();
                     }).show();
                 case 3 -> { controlsVisible=false; applyScreenMode(); }
@@ -249,7 +359,7 @@ public final class MainActivity extends Activity implements ReaderView.Listener 
                 Files.move(tmp.toPath(),new File(getFilesDir(),"book.txt").toPath(),
                     java.nio.file.StandardCopyOption.REPLACE_EXISTING);
                 runOnUiThread(() -> { if(!isDestroyed()) {
-                    reader.setBook(s,0); position(0); loading=false; controlsVisible=false; applyScreenMode();
+                    searchOffset=-1; lastSearch=""; reader.setBook(s,0); position(0); loading=false; controlsVisible=false; applyScreenMode();
                 }});
             } catch(Exception e) { tmp.delete(); error(e); }
             finally { source.delete(); }
@@ -290,7 +400,7 @@ public final class MainActivity extends Activity implements ReaderView.Listener 
         new AlertDialog.Builder(this).setTitle("Profil").setSingleChoiceItems(names,active,(d,i)-> {
             active=i; prefs.edit().putInt("active",active).apply();
             reader.setProfile(Profile.load(prefs,active)); d.dismiss();
-        }).setNegativeButton("Anuluj",null).show();
+        }).setNeutralButton("Edytuj profil",(d,i)->editProfile()).setNegativeButton("Anuluj",null).show();
     }
     private interface FloatSetter { void set(float value); }
     private void slider(LinearLayout panel,String name,float value,float min,float max,float step,FloatSetter setter) {
@@ -337,7 +447,8 @@ public final class MainActivity extends Activity implements ReaderView.Listener 
         slider(panel,"Margines prawy (dp)",p.right,0,48,1,v->p.right=v);
         slider(panel,"Margines górny (dp)",p.top,0,48,1,v->p.top=v);
         slider(panel,"Margines dolny (dp)",p.bottom,0,48,1,v->p.bottom=v);
-        slider(panel,"Odstęp od aparatu (dp)",p.clearance,0,20,1,v->p.clearance=v);
+        slider(panel,"Odstęp od aparatu (dp)",p.clearance,0,20,.5f,v->p.clearance=v);
+        slider(panel,"Rozmiar otworu aparatu (%)",p.cutoutScale,50,100,1,v->p.cutoutScale=v);
         CheckBox justify=new CheckBox(this); justify.setText("Justowanie"); justify.setChecked(p.justify); panel.addView(justify);
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Ustawienia profilu").setView(scroll)
                 .setNegativeButton("Anuluj",null).setPositiveButton("Zapisz",null).create();
