@@ -34,6 +34,8 @@ public final class MainActivity extends Activity implements ReaderView.Listener 
     private boolean audioBound;
     private String audioBookKey;
     private Runnable audioDialogRefresh;
+    private java.util.concurrent.atomic.AtomicBoolean syncStop;
+    private AlertDialog syncDialog;
     private final android.content.ServiceConnection audioConnection=new android.content.ServiceConnection(){
         public void onServiceConnected(android.content.ComponentName name,android.os.IBinder binder){
             audio=((AudiobookService.LocalBinder)binder).service();
@@ -198,10 +200,14 @@ public final class MainActivity extends Activity implements ReaderView.Listener 
         });
         TextView whisper=new TextView(this);whisper.setText("Whisper – rozpoznawanie mowy");panel.addView(whisper);
         Button model=new Button(this);model.setText("Wybór modelu");panel.addView(model);
-        Button transcribe=new Button(this);transcribe.setText("Transkrypcja Whisper");panel.addView(transcribe);
+        Button toAudio=new Button(this);toAudio.setText("Synchronizuj audiobook → pozycja czytania");panel.addView(toAudio);
+        Button toText=new Button(this);toText.setText("Synchronizuj e-book → pozycja słuchania");panel.addView(toText);
+        Button transcribe=new Button(this);transcribe.setText("Pełna transkrypcja Whisper (opcjonalna)");panel.addView(transcribe);
         AlertDialog d=new AlertDialog.Builder(this).setTitle("Audiobook").setView(scroll).setPositiveButton("Zamknij",null).create();
         pick.setOnClickListener(v->{d.dismiss();chooseAudioFolder();});
         model.setOnClickListener(v->{d.dismiss();startActivity(new Intent(this,WhisperSettingsActivity.class));});
+        toAudio.setOnClickListener(v->{d.dismiss();sync(true);});
+        toText.setOnClickListener(v->{d.dismiss();sync(false);});
         transcribe.setOnClickListener(v->{
             if(audio==null||audio.tracks().isEmpty())return;
             AudiobookService.Track t=audio.tracks().get(audio.index());audio.pause();
@@ -222,12 +228,53 @@ public final class MainActivity extends Activity implements ReaderView.Listener 
             folder.setText("Folder: "+path);
             java.util.List<AudiobookService.Track> list=audio.tracks();
             track.setText(list.isEmpty()?audio.status():(audio.index()+1)+"/"+list.size()+"  "+list.get(audio.index()).name()+(audio.status().isEmpty()?"":"\n"+audio.status()));
-            play.setText(audio.playing()?"Pauza":"Play");play.setEnabled(!list.isEmpty());tracks.setEnabled(!list.isEmpty());transcribe.setEnabled(!list.isEmpty());
+            play.setText(audio.playing()?"Pauza":"Play");play.setEnabled(!list.isEmpty());tracks.setEnabled(!list.isEmpty());transcribe.setEnabled(!list.isEmpty());toAudio.setEnabled(!list.isEmpty());toText.setEnabled(!list.isEmpty());
             prev.setEnabled(audio.index()>0);next.setEnabled(audio.index()+1<list.size());
             if(!seeking[0]){long total=audio.duration();seek.setEnabled(total>0);seek.setProgress(total>0?(int)(1000*audio.position()/total):0);time.setText(audioTime(audio.position())+" / "+audioTime(total));}
             speedLabel.setText(String.format(new Locale("pl"),"Prędkość odtwarzania: %.2f× (1–2×)",audio.speed()));
         };
         d.setOnDismissListener(v->audioDialogRefresh=null);d.show();audioDialogRefresh.run();
+    }
+    private void sync(boolean toAudio){
+        if(syncStop!=null||audio==null||audio.tracks().isEmpty()||loading)return;
+        String model=getSharedPreferences("whisper",MODE_PRIVATE).getString("model_uri","");
+        if(model.isEmpty()){Toast.makeText(this,"Wybierz model Whisper",Toast.LENGTH_LONG).show();startActivity(new Intent(this,WhisperSettingsActivity.class));return;}
+        audio.pause();
+        final String key=audioBookKey,book=reader.syncText();
+        final int offset=reader.getAnchor(),pageEnd=reader.visibleEnd(),track=audio.index();
+        final long time=audio.position();
+        final java.util.List<AudiobookService.Track> tracks=new java.util.ArrayList<>(audio.tracks());
+        final java.util.concurrent.atomic.AtomicBoolean stop=new java.util.concurrent.atomic.AtomicBoolean();
+        syncStop=stop;
+        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);
+        int pad=Math.round(reader.dp(20));panel.setPadding(pad,pad,pad,pad);
+        TextView status=new TextView(this);status.setText("Przygotowanie…");panel.addView(status);
+        ProgressBar busy=new ProgressBar(this);panel.addView(busy,new LinearLayout.LayoutParams(-1,Math.round(reader.dp(36))));
+        AlertDialog d=new AlertDialog.Builder(this).setTitle(toAudio?"Czytanie → słuchanie":"Słuchanie → czytanie")
+            .setView(panel).setCancelable(false).setNegativeButton("Anuluj",null).create();
+        syncDialog=d;d.setOnShowListener(v->d.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener(b->{
+            WhisperJobs.cancel(stop);status.setText("Anulowanie…");b.setEnabled(false);
+        }));d.show();
+        WhisperJobs.submit(stop,()->{
+            BookSync.Result result=null;String error=null;
+            try{result=BookSync.run(getApplicationContext(),key,book,offset,pageEnd,tracks,track,time,Uri.parse(model),toAudio,stop,
+                message->runOnUiThread(()->{if(!isDestroyed()&&syncStop==stop)status.setText(message);}));}
+            catch(Throwable e){error=e.getMessage()==null?e.getClass().getSimpleName():e.getMessage();}
+            final BookSync.Result found=result;final String failure=error;
+            runOnUiThread(()->{
+                if(isDestroyed()||syncStop!=stop)return;
+                syncStop=null;syncDialog=null;d.dismiss();
+                if(stop.get())return;
+                if(found==null){new AlertDialog.Builder(this).setTitle("Synchronizacja").setMessage(failure)
+                    .setPositiveButton("OK",null).show();return;}
+                if(!java.util.Objects.equals(key,audioBookKey)||audio==null||!audio.tracks().equals(tracks))return;
+                if(toAudio)audio.jumpToAudio(found.track(),found.ms());else reader.jumpToSync(found.offset());
+                controlsVisible=false;applyScreenMode();
+                new AlertDialog.Builder(this).setTitle("Zsynchronizowano")
+                    .setMessage(found.phrase()+"\n\n"+(toAudio?tracks.get(found.track()).name()+" · "+audioTime(found.ms()):"Pozycja tekstu: "+reader.pageLabel()))
+                    .setPositiveButton("OK",null).show();
+            });
+        });
     }
     @Override public void paginationChanged(){updateProgress();}
     private void updatePageReference(){
@@ -451,7 +498,7 @@ public final class MainActivity extends Activity implements ReaderView.Listener 
         String[] items={simulate?"Wyłącz symulację aparatu":"Włącz symulację aparatu",
                 "Wróć do tekstu testowego","Pozycja: "+reader.getAnchor()+" / "+reader.length(),
                 "Pełny ekran"};
-        new AlertDialog.Builder(this).setTitle("eBookAudioReader 0.5.0").setItems(items,(d,i)-> {
+        new AlertDialog.Builder(this).setTitle("eBookAudioReader 0.6.0").setItems(items,(d,i)-> {
             switch(i) {
                 case 0 -> { simulate=!simulate; prefs.edit().putBoolean("simulate",simulate).apply();
                     reader.setSimulate(simulate); }
@@ -606,6 +653,8 @@ public final class MainActivity extends Activity implements ReaderView.Listener 
     }
     @Override protected void onDestroy() {
         audioDialogRefresh=null;
+        if(syncStop!=null)WhisperJobs.cancel(syncStop);
+        if(syncDialog!=null)syncDialog.dismiss();
         if(audio!=null)audio.setListener(null);
         if(audioBound)unbindService(audioConnection);
         io.shutdown();super.onDestroy();

@@ -23,7 +23,23 @@ final class ImportedAudioDecoder {
 
     private ImportedAudioDecoder() {}
 
+    record Window(float[] samples,long startMs){}
+    private static final class Range {
+        final long from,to;long first=-1;
+        Range(long from,long to){this.from=from;this.to=to;}
+    }
+    static Window window(Context context,Uri uri,long fromMs,long lengthMs,AtomicBoolean stop)throws Exception{
+        Range range=new Range(fromMs*1000,(fromMs+lengthMs)*1000);
+        float[] result=new float[(int)(lengthMs*16+8192)];int[] size={0};
+        stream(context,uri,stop,(data,n,duration)->{
+            if(size[0]+n>result.length)throw new IOException("Za duży fragment audio");
+            System.arraycopy(data,0,result,size[0],n);size[0]+=n;
+        },range);
+        return new Window(java.util.Arrays.copyOf(result,size[0]),range.first/1000);
+    }
     static long stream(Context context, Uri uri, AtomicBoolean cancelled, Samples receiver)
+            throws Exception {return stream(context,uri,cancelled,receiver,null);}
+    private static long stream(Context context, Uri uri, AtomicBoolean cancelled, Samples receiver,Range range)
             throws Exception {
         MediaExtractor extractor = new MediaExtractor();
         MediaCodec codec = null;
@@ -44,6 +60,7 @@ final class ImportedAudioDecoder {
                 throw new IOException("Nie znaleziono ścieżki audio w pliku");
             }
             extractor.selectTrack(track);
+            if(range!=null)extractor.seekTo(range.from,MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
             String mime = inputFormat.getString(MediaFormat.KEY_MIME);
             long durationUs = inputFormat.containsKey(MediaFormat.KEY_DURATION)
                     ? inputFormat.getLong(MediaFormat.KEY_DURATION) : -1L;
@@ -68,7 +85,9 @@ final class ImportedAudioDecoder {
                     if (n < 0) break;
                     data.position(0);
                     data.limit(n);
-                    decodePcm(data, encoding, channels, resampler);
+                    long pts=extractor.getSampleTime();
+                    if(range!=null&&pts>=range.to)break;
+                    if(crop(data,encoding,channels,sampleRate,pts,range))decodePcm(data, encoding, channels, resampler);
                     extractor.advance();
                 }
             } else {
@@ -90,7 +109,7 @@ final class ImportedAudioDecoder {
                             if (input == null) throw new IOException("Brak bufora wejściowego dekodera");
                             input.clear();
                             int read = extractor.readSampleData(input, 0);
-                            if (read < 0) {
+                            if (read < 0 || (range!=null && extractor.getSampleTime()>=range.to+250000)) {
                                 codec.queueInputBuffer(inputIndex, 0, 0, 0,
                                         MediaCodec.BUFFER_FLAG_END_OF_STREAM);
                                 inputEnded = true;
@@ -123,9 +142,10 @@ final class ImportedAudioDecoder {
                                 output.order(ByteOrder.nativeOrder());
                                 output.position(info.offset);
                                 output.limit(info.offset + info.size);
-                                decodePcm(output, outputEncoding, outputChannels, resampler);
+                                if(crop(output,outputEncoding,outputChannels,outputRate,info.presentationTimeUs,range))
+                                    decodePcm(output, outputEncoding, outputChannels, resampler);
                             }
-                            outputEnded = (info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0;
+                            outputEnded = (info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0 || (range!=null&&info.size>0&&info.presentationTimeUs>=range.to);
                         } finally {
                             codec.releaseOutputBuffer(outputIndex, false);
                         }
@@ -146,6 +166,17 @@ final class ImportedAudioDecoder {
         }
     }
 
+    private static boolean crop(ByteBuffer b,int encoding,int channels,int rate,long pts,Range range){
+        if(range==null)return true;
+        int bytes=encoding==AudioFormat.ENCODING_PCM_8BIT?1:encoding==AudioFormat.ENCODING_PCM_16BIT?2:
+            encoding==AudioFormat.ENCODING_PCM_24BIT_PACKED?3:4;
+        int frame=bytes*channels,n=b.remaining()/frame,old=b.position();
+        int a=(int)Math.max(0,Math.min(n,Math.ceil((range.from-pts)*rate/1000000.0)));
+        int z=(int)Math.max(0,Math.min(n,Math.ceil((range.to-pts)*rate/1000000.0)));
+        if(z<=a)return false;
+        if(range.first<0)range.first=pts+a*1000000L/rate;
+        b.limit(old+z*frame);b.position(old+a*frame);return true;
+    }
     private static void decodePcm(ByteBuffer input, int encoding, int channels,
                                   Resampler resampler) throws Exception {
         if (channels < 1 || channels > 32) throw new IOException("Nieobsługiwana liczba kanałów");

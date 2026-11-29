@@ -105,6 +105,9 @@ final class ReaderView extends View {
         changed();resetPageIndex();
     }
     int getAnchor() { return anchor; }
+    String syncText(){return text;}
+    int visibleEnd(){ensurePage();return page.end();}
+    void jumpToSync(int offset){matchStart=matchEnd=-1;jumpTo(offset);}
     int length() { return text.length(); }
     boolean hasPublisherPages(){return !publisherPages.isEmpty();}
     String pageLabel(){

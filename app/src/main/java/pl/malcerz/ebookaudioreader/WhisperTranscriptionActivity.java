@@ -11,7 +11,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import com.whispercpp.java.whisper.WhisperLib;
 
 public final class WhisperTranscriptionActivity extends Activity {
-    private static final ExecutorService WORKER=Executors.newSingleThreadExecutor();
+
     private final AtomicBoolean stop=new AtomicBoolean();
     private boolean running;
     private Button current,all,cancel,model;
@@ -58,7 +58,7 @@ public final class WhisperTranscriptionActivity extends Activity {
         if(m.isEmpty()||key==null)return;
         running=true;stop.set(false);refresh();preview.setText("");progress.setProgress(0);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);status.setText("Przygotowanie…");
-        WORKER.execute(()->{
+        WhisperJobs.submit(stop,()->{
             try{
                 if(stop.get())return;
                 List<AudiobookService.Track> tracks=entire?AudiobookService.scanTracks(getApplicationContext(),Uri.parse(folder)):
@@ -72,7 +72,7 @@ public final class WhisperTranscriptionActivity extends Activity {
             finally{runOnUiThread(()->{if(!isDestroyed()){running=false;progress.setIndeterminate(false);getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);refresh();}});}
         });
     }
-    private void cancel(){stop.set(true);try{WhisperLib.setAbortRequested(true);}catch(Throwable ignored){}status.setText("Anulowanie…");cancel.setEnabled(false);}
+    private void cancel(){WhisperJobs.cancel(stop);status.setText("Anulowanie…");cancel.setEnabled(false);}
     @Override public void onBackPressed(){if(running)new AlertDialog.Builder(this).setMessage("Przerwać transkrypcję? Ukończone pliki pozostaną zapisane.")
         .setNegativeButton("Kontynuuj",null).setPositiveButton("Przerwij",(d,i)->{cancel();finish();}).show();else super.onBackPressed();}
     @Override protected void onDestroy(){if(running){stop.set(true);try{WhisperLib.setAbortRequested(true);}catch(Throwable ignored){}}super.onDestroy();}

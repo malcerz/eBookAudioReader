@@ -185,6 +185,11 @@ public final class AudiobookService extends Service {
         boolean resume=playing();releasePlayer();index=target;position=0;completed=false;savePosition();
         if(resume){wantsPlay=true;prepare();refreshNotification();}else{state();notifyListener();}
     }
+    void jumpToAudio(int target,long ms){
+        if(target<0||target>=tracks.size())return;
+        pause();releasePlayer();index=target;position=Math.max(0,ms);completed=false;
+        savePosition();state();notifyListener();
+    }
     void seek(long ms){
         if(!ready||player==null)return;
         position=Math.max(0,Math.min(ms,duration()));
