@@ -2,12 +2,16 @@ plugins { id 'com.android.application' }
 android {
     namespace 'pl.malcerz.ebookaudioreader'
     compileSdk 35
+    ndkVersion '25.2.9519653'
+    externalNativeBuild { cmake { path 'src/main/jni/whisper/CMakeLists.txt'; version '3.22.1' } }
     defaultConfig {
         applicationId 'pl.malcerz.ebookaudioreader'
+        ndk { abiFilters 'arm64-v8a' }
+        externalNativeBuild { cmake { arguments '-DCMAKE_BUILD_TYPE=Release', '-DANDROID_STL=c++_static' } }
         minSdk 29
         targetSdk 35
         versionCode (System.getenv('GITHUB_RUN_NUMBER') ? 1000 + Integer.parseInt(System.getenv('GITHUB_RUN_NUMBER')) : 4)
-        versionName '0.4.0'
+        versionName '0.5.0'
     }
     buildTypes {
         release { minifyEnabled false }

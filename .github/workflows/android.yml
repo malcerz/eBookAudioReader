@@ -10,6 +10,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Checkout pinned WhisperLive engine
+        uses: actions/checkout@v4
+        with:
+          repository: malcerz/Whisper_live
+          ref: af2e27ee1976023131c94d886d1a98c707e2c1c0
+          path: vendor/whisperlive
+          sparse-checkout: |
+            whisper.cpp/src
+            whisper.cpp/include
+            whisper.cpp/ggml
+            whisper.cpp/cmake
+            whisper.cpp/LICENSE
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -21,9 +34,11 @@ jobs:
         with:
           gradle-version: '8.9'
       - name: Install Android SDK
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;25.2.9519653" "cmake;3.22.1"
       - name: Test and build Release
         run: gradle --no-daemon :app:testReleaseUnitTest :app:assembleRelease
+      - name: Verify native library is packaged
+        run: unzip -l app/build/outputs/apk/release/app-release-unsigned.apk | grep 'lib/arm64-v8a/libwhisper.so'
       - name: Sign and verify Release APK
         id: sign
         env:
@@ -69,9 +84,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="v0.4.0-build-${GITHUB_RUN_NUMBER}"
+          tag="v0.5.0-build-${GITHUB_RUN_NUMBER}"
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" eBookAudioReader-release.apk --clobber
           else
-            gh release create "$tag" eBookAudioReader-release.apk --target "$GITHUB_SHA" --title "eBookAudioReader 0.4.0 – build ${GITHUB_RUN_NUMBER}" --notes "Podpisany APK Release. Kompaktowy pasek, lokalny audiobook, prędkość 1–2x, wybór modelu Whisper (bez transkrypcji). EPUB/MOBI/TXT. Commit: $GITHUB_SHA" --prerelease
+            gh release create "$tag" eBookAudioReader-release.apk --target "$GITHUB_SHA" --title "eBookAudioReader 0.5.0 – build ${GITHUB_RUN_NUMBER}" --notes "Podpisany APK Release. Lokalny silnik WhisperLive, transkrypcja plików z czasami słów. ARM64. Bez synchronizacji. EPUB/MOBI/TXT. Commit: $GITHUB_SHA" --prerelease
           fi

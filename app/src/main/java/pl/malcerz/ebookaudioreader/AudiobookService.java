@@ -95,9 +95,7 @@ public final class AudiobookService extends Service {
         int token=++serial;scanning=true;status="Odczyt folderu…";notifyListener();
         scanner.execute(()->{
             try{
-                ArrayList<Track> list=new ArrayList<>();
-                collect(tree,DocumentsContract.getTreeDocumentId(tree),"",list,new HashSet<>(),0);
-                list.sort((a,b)->AudioOrder.compare(a.name(),b.name()));
+                List<Track> list=scanTracks(this,tree);
                 ui.post(()->{
                     if(token!=serial)return;
                     scanning=false;tracks=list;
@@ -110,16 +108,21 @@ public final class AudiobookService extends Service {
             }catch(Exception e){ui.post(()->{if(token==serial){scanning=false;status="Nie można odczytać folderu: "+e.getMessage();notifyListener();}});}
         });
     }
-    private void collect(Uri tree,String id,String prefix,List<Track> out,Set<String> seen,int depth)throws IOException{
+    static List<Track> scanTracks(Context context,Uri tree)throws IOException{
+        ArrayList<Track> list=new ArrayList<>();
+        collect(context,tree,DocumentsContract.getTreeDocumentId(tree),"",list,new HashSet<>(),0);
+        list.sort((a,b)->AudioOrder.compare(a.name(),b.name()));return list;
+    }
+    private static void collect(Context context,Uri tree,String id,String prefix,List<Track> out,Set<String> seen,int depth)throws IOException{
         if(depth>12||!seen.add(id)||out.size()>=10000)return;
         Uri children=DocumentsContract.buildChildDocumentsUriUsingTree(tree,id);
         String[] columns={DocumentsContract.Document.COLUMN_DOCUMENT_ID,DocumentsContract.Document.COLUMN_DISPLAY_NAME,DocumentsContract.Document.COLUMN_MIME_TYPE};
-        try(Cursor c=getContentResolver().query(children,columns,null,null,null)){
+        try(Cursor c=context.getContentResolver().query(children,columns,null,null,null)){
             if(c==null)throw new IOException("Brak dostępu");
             while(c.moveToNext()&&out.size()<10000){
                 String child=c.getString(0),name=c.getString(1),mime=c.getString(2);
                 if(name==null)name=child;
-                if(DocumentsContract.Document.MIME_TYPE_DIR.equals(mime))collect(tree,child,prefix+name+"/",out,seen,depth+1);
+                if(DocumentsContract.Document.MIME_TYPE_DIR.equals(mime))collect(context,tree,child,prefix+name+"/",out,seen,depth+1);
                 else if(AudioOrder.supported(name,mime))out.add(new Track(prefix+name,DocumentsContract.buildDocumentUriUsingTree(tree,child)));
             }
         }

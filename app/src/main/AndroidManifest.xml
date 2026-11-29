@@ -5,6 +5,7 @@
     <application android:label="eBookAudioReader" android:allowBackup="false"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <service android:name=".AudiobookService" android:exported="false" android:foregroundServiceType="mediaPlayback"/>
+        <activity android:name=".WhisperTranscriptionActivity" android:exported="false" android:configChanges="orientation|screenSize" android:enableOnBackInvokedCallback="false"/>
         <activity android:name=".WhisperSettingsActivity" android:exported="false"/>
         <activity android:name=".MainActivity" android:exported="true" android:enableOnBackInvokedCallback="false">
             <intent-filter>

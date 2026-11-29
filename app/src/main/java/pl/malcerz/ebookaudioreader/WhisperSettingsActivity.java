@@ -30,7 +30,7 @@ public final class WhisperSettingsActivity extends Activity {
         pick.setOnClickListener(v->{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE);
             i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);startActivityForResult(i,PICK);});
         TextView info=new TextView(this);
-        info.setText("Zalecany model: ggml-small-q8_0.bin (wielojęzyczny). Możesz wskazać plik używany w WhisperLive, jeżeli jest dostępny w pamięci współdzielonej. Model nie jest kopiowany ani pobierany automatycznie.\n\nWybór modelu zapisuje konfigurację. Silnik rozpoznawania mowy i synchronizacja z e-bookiem nie są jeszcze podłączone.");
+        info.setText("Zalecany model: ggml-small-q8_0.bin (wielojęzyczny). Możesz wskazać plik używany w WhisperLive, jeżeli jest dostępny w pamięci współdzielonej. Przy pierwszej transkrypcji model jest kopiowany do prywatnego cache aplikacji (bez pobierania).\n\nSilnik Whisper jest dostępny w menu audiobooka. Synchronizacja z tekstem będzie kolejnym etapem.");
         panel.addView(info);
         Button clear=new Button(this);clear.setText("Usuń wybór modelu");panel.addView(clear);
         clear.setOnClickListener(v->{String old=prefs.getString("model_uri","");prefs.edit().remove("model_uri").remove("model_name").apply();release(old);refresh();});

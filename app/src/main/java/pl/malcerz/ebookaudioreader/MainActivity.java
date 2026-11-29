@@ -198,9 +198,17 @@ public final class MainActivity extends Activity implements ReaderView.Listener 
         });
         TextView whisper=new TextView(this);whisper.setText("Whisper – rozpoznawanie mowy");panel.addView(whisper);
         Button model=new Button(this);model.setText("Wybór modelu");panel.addView(model);
+        Button transcribe=new Button(this);transcribe.setText("Transkrypcja Whisper");panel.addView(transcribe);
         AlertDialog d=new AlertDialog.Builder(this).setTitle("Audiobook").setView(scroll).setPositiveButton("Zamknij",null).create();
         pick.setOnClickListener(v->{d.dismiss();chooseAudioFolder();});
         model.setOnClickListener(v->{d.dismiss();startActivity(new Intent(this,WhisperSettingsActivity.class));});
+        transcribe.setOnClickListener(v->{
+            if(audio==null||audio.tracks().isEmpty())return;
+            AudiobookService.Track t=audio.tracks().get(audio.index());audio.pause();
+            Intent i=new Intent(this,WhisperTranscriptionActivity.class);
+            i.putExtra("book",audioBookKey).putExtra("folder",audio.folder()).putExtra("uri",t.uri().toString()).putExtra("name",t.name());
+            d.dismiss();startActivity(i);
+        });
         tracks.setOnClickListener(v->{
             if(audio==null||audio.tracks().isEmpty())return;
             String[] names=new String[audio.tracks().size()];
@@ -214,7 +222,7 @@ public final class MainActivity extends Activity implements ReaderView.Listener 
             folder.setText("Folder: "+path);
             java.util.List<AudiobookService.Track> list=audio.tracks();
             track.setText(list.isEmpty()?audio.status():(audio.index()+1)+"/"+list.size()+"  "+list.get(audio.index()).name()+(audio.status().isEmpty()?"":"\n"+audio.status()));
-            play.setText(audio.playing()?"Pauza":"Play");play.setEnabled(!list.isEmpty());tracks.setEnabled(!list.isEmpty());
+            play.setText(audio.playing()?"Pauza":"Play");play.setEnabled(!list.isEmpty());tracks.setEnabled(!list.isEmpty());transcribe.setEnabled(!list.isEmpty());
             prev.setEnabled(audio.index()>0);next.setEnabled(audio.index()+1<list.size());
             if(!seeking[0]){long total=audio.duration();seek.setEnabled(total>0);seek.setProgress(total>0?(int)(1000*audio.position()/total):0);time.setText(audioTime(audio.position())+" / "+audioTime(total));}
             speedLabel.setText(String.format(new Locale("pl"),"Prędkość odtwarzania: %.2f× (1–2×)",audio.speed()));
@@ -443,7 +451,7 @@ public final class MainActivity extends Activity implements ReaderView.Listener 
         String[] items={simulate?"Wyłącz symulację aparatu":"Włącz symulację aparatu",
                 "Wróć do tekstu testowego","Pozycja: "+reader.getAnchor()+" / "+reader.length(),
                 "Pełny ekran"};
-        new AlertDialog.Builder(this).setTitle("eBookAudioReader 0.4.0").setItems(items,(d,i)-> {
+        new AlertDialog.Builder(this).setTitle("eBookAudioReader 0.5.0").setItems(items,(d,i)-> {
             switch(i) {
                 case 0 -> { simulate=!simulate; prefs.edit().putBoolean("simulate",simulate).apply();
                     reader.setSimulate(simulate); }
