@@ -30,10 +30,10 @@ public final class WhisperSettingsActivity extends Activity {
         pick.setOnClickListener(v->{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE);
             i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);startActivityForResult(i,PICK);});
         TextView info=new TextView(this);
-        info.setText("Zalecany model: ggml-small-q8_0.bin (wielojęzyczny). Możesz wskazać plik używany w WhisperLive, jeżeli jest dostępny w pamięci współdzielonej. Przy pierwszej transkrypcji model jest kopiowany do prywatnego cache aplikacji (bez pobierania).\n\nSilnik Whisper jest dostępny w menu audiobooka. Synchronizacja z tekstem będzie kolejnym etapem.");
+        info.setText("Zalecany model: ggml-small-q8_0.bin (wielojęzyczny). Możesz wskazać plik używany w WhisperLive, jeżeli jest dostępny w pamięci współdzielonej. Model jest kopiowany do prywatnego cache aplikacji przy pierwszym użyciu (bez pobierania), a następnie ładowany w tle przy starcie czytnika i przechowywany w RAM do zamknięcia aplikacji.\n\nSynchronizacja i kalibracja korzystają ze wspólnego modelu.");
         panel.addView(info);
         Button clear=new Button(this);clear.setText("Usuń wybór modelu");panel.addView(clear);
-        clear.setOnClickListener(v->{String old=prefs.getString("model_uri","");prefs.edit().remove("model_uri").remove("model_name").apply();release(old);refresh();});
+        clear.setOnClickListener(v->{String old=prefs.getString("model_uri","");prefs.edit().remove("model_uri").remove("model_name").apply();release(old);refresh();WhisperJobs.preload(this);});
         Button back=new Button(this);back.setText("Wróć");panel.addView(back);back.setOnClickListener(v->finish());
     }
     private void release(String old){
@@ -59,7 +59,7 @@ public final class WhisperSettingsActivity extends Activity {
             getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);
             String old=prefs.getString("model_uri","");
             prefs.edit().putString("model_uri",uri.toString()).putString("model_name",name).apply();
-            if(!old.equals(uri.toString()))release(old);refresh();
+            if(!old.equals(uri.toString()))release(old);refresh();WhisperJobs.preload(this);
         }catch(Exception e){Toast.makeText(this,"Nie można zapisać wyboru: "+e.getMessage(),Toast.LENGTH_LONG).show();}
     }
 }

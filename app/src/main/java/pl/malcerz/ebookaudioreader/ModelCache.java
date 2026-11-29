@@ -28,7 +28,8 @@ final class ModelCache {
         File model = new File(context.getFilesDir(), "whisper-model.bin");
         SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         String previous = prefs.getString(PREF_MODEL_URI, "");
-        if (modelUri.toString().equals(previous) && model.isFile() && model.length() > 1024 * 1024L) {
+        String identity=modelUri.toString()+":"+metadata(context,modelUri);
+        if (identity.equals(previous) && model.isFile() && model.length() > 1024 * 1024L) {
             if (progress != null) progress.onProgress(100, "Model gotowy");
             return model;
         }
@@ -62,11 +63,17 @@ final class ModelCache {
 
         if (model.exists() && !model.delete()) throw new IOException("Nie można zastąpić cache modelu");
         if (!temp.renameTo(model)) throw new IOException("Nie można zapisać cache modelu");
-        prefs.edit().putString(PREF_MODEL_URI, modelUri.toString()).apply();
+        prefs.edit().putString(PREF_MODEL_URI, identity).apply();
         if (progress != null) progress.onProgress(100, "Model gotowy");
         return model;
     }
 
+    static String metadata(Context context,Uri uri){
+        try(Cursor c=context.getContentResolver().query(uri,new String[]{OpenableColumns.SIZE,android.provider.DocumentsContract.Document.COLUMN_LAST_MODIFIED},null,null,null)){
+            if(c!=null&&c.moveToFirst())return c.getLong(0)+":"+c.getLong(1);
+        }catch(Exception ignored){}
+        return "unknown";
+    }
     private static long querySize(ContentResolver resolver, Uri uri) {
         try (Cursor c = resolver.query(uri, new String[]{OpenableColumns.SIZE}, null, null, null)) {
             if (c != null && c.moveToFirst() && !c.isNull(0)) return c.getLong(0);

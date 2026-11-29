@@ -11,6 +11,8 @@ final class BookSync {
     interface Update {void report(String message);}
     record Result(int offset,int track,long ms,String phrase){}
     record Anchor(int offset,long time){}
+    record Calibration(int count,int firstOffset,long firstMs,int secondOffset,long secondMs,String summary){}
+    private Anchor calibrationFirst,calibrationSecond;
     record Spoken(String text,long start,long end){}
     static final int MAX_ATTEMPTS=24;
     private static final long WINDOW=12000;
@@ -24,20 +26,95 @@ final class BookSync {
         update.report("Odczyt długości wszystkich plików audio…");timeline=new SyncTimeline(c,tracks,stop);
         dir=new File(c.getFilesDir(),"sync/"+WhisperEngine.hash(key+":"+timeline.identity+":"+model+":"+modelMetadata(c,model)));
         if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException("Nie można zapisać synchronizacji");
-        loadAnchors();
+        loadAnchors();loadCalibration();
     }
     static Result run(Context c,String key,String text,int offset,int pageEnd,List<AudiobookService.Track> tracks,
                       int track,long ms,Uri model,boolean toAudio,AtomicBoolean stop,Update update)throws Exception{
         BookSync s=new BookSync(c,key,text,tracks,model,stop,update);
-        try{return toAudio?s.toAudio(offset,pageEnd):s.toText(s.timeline.absolute(track,ms));}
-        finally{if(s.whisper!=null)s.whisper.close();}
+        return toAudio?s.toAudio(offset,pageEnd):s.toText(s.timeline.absolute(track,ms));
+    }
+    static Calibration calibrate(Context c,String key,String text,List<AudiobookService.Track> tracks,Uri model,
+                      AtomicBoolean stop,Update update)throws Exception{
+        return new BookSync(c,key,text,tracks,model,stop,update).calibrate();
+    }
+    private Calibration calibrate()throws Exception{
+        Anchor[] points=new Anchor[2];
+        String[] phrases=new String[2];
+        long total=timeline.total();
+        for(int i=0;i<2;i++){
+            long center=total*(i+1)/3;
+            long percent=Math.max(12000,total/100);
+            long[] offsets={0,12000,-12000,24000,-24000,percent,-percent};
+            for(int k=0;k<offsets.length;k++){
+                check();
+                long at=clamp(center+offsets[k]-4000);
+                update.report(String.format(Locale.ROOT,"Kalibracja %d/2 · próba %d/%d\nAudio: %.2f%%",i+1,k+1,offsets.length,100.0*at/total));
+                List<Spoken> words=probe(at);
+                SyncMatcher.Hit hit=match(words,expectedText(at));
+                if(hit==null)continue;
+                int middle=hit.length()/2;
+                Anchor candidate=new Anchor(matcher.book.get(hit.bookWord()+middle).offset(),words.get(hit.audioWord()+middle).start());
+                if(i==1&&points[0]!=null&&!CalibrationMath.valid(points[0].offset(),points[0].time(),candidate.offset(),candidate.time()))continue;
+                // Only commit a calibration point if the existing monotonic map permits it.
+                Anchor lo=lower(candidate.offset()),hi=upper(candidate.offset());
+                if(lo!=null&&lo.offset()==candidate.offset())candidate=lo;
+                else if(lo!=null&&candidate.time()<lo.time()||hi!=null&&candidate.time()>hi.time())continue;
+                if(i==1&&points[0]!=null&&!CalibrationMath.valid(points[0].offset(),points[0].time(),candidate.offset(),candidate.time()))continue;
+                remember(hit,words);
+                points[i]=candidate;phrases[i]=phrase(words,hit);break;
+            }
+        }
+        check();
+        int count=(points[0]==null?0:1)+(points[1]==null?0:1);
+        if(count==0)throw new IOException("Nie znaleziono żadnego punktu kalibracji. Sprawdź zgodność wydań.");
+        if(count==2){
+            calibrationFirst=points[0];calibrationSecond=points[1];
+            JSONArray arr=new JSONArray();
+            for(Anchor a:points)arr.put(new JSONArray().put(a.offset()).put(a.time()));
+            atomic(new File(dir,"calibration.json"),arr.toString());
+        }
+        StringBuilder summary=new StringBuilder(count==2?"Kalibracja zakończona: 2/2 punkty.":"Kalibracja częściowa: 1/2 punktów. Zapisano odnaleziony punkt.");
+        for(int i=0;i<2;i++)if(points[i]!=null)summary.append(String.format(Locale.ROOT,
+            "\n\nPunkt %d: audio %.2f%% → tekst %.2f%%\n%s",i+1,100.0*points[i].time()/total,
+            100.0*points[i].offset()/Math.max(1,matcher.textLength),phrases[i]));
+        return new Calibration(count,points[0]==null?-1:points[0].offset(),points[0]==null?-1:points[0].time(),
+            points[1]==null?-1:points[1].offset(),points[1]==null?-1:points[1].time(),summary.toString());
+    }
+    private void loadCalibration(){
+        File f=new File(dir,"calibration.json");if(!f.isFile())return;
+        try{
+            JSONArray a=new JSONArray(new String(java.nio.file.Files.readAllBytes(f.toPath()),java.nio.charset.StandardCharsets.UTF_8));
+            JSONArray x=a.getJSONArray(0),y=a.getJSONArray(1);
+            Anchor first=new Anchor(x.getInt(0),x.getLong(1)),second=new Anchor(y.getInt(0),y.getLong(1));
+            if(CalibrationMath.valid(first.offset(),first.time(),second.offset(),second.time())
+              &&second.offset()<matcher.textLength&&second.time()<timeline.total()){
+                calibrationFirst=first;calibrationSecond=second;
+            }
+        }catch(Exception ignored){}
+    }
+    private double globalSlope(){
+        if(calibrationFirst!=null&&calibrationSecond!=null)
+            return CalibrationMath.slope(calibrationFirst.offset(),calibrationFirst.time(),calibrationSecond.offset(),calibrationSecond.time());
+        return timeline.total()/(double)Math.max(1,matcher.textLength);
+    }
+    private int expectedText(long time){
+        Anchor lo=null,hi=null;
+        for(Anchor a:anchors){
+            if(a.time()<=time&&(lo==null||a.time()>lo.time()))lo=a;
+            if(a.time()>=time&&(hi==null||a.time()<hi.time()))hi=a;
+        }
+        double slope=globalSlope();
+        int offset;
+        if(lo!=null&&hi!=null&&hi.time()>lo.time()&&hi.offset()>lo.offset())
+            offset=CalibrationMath.inverse(time,lo.offset(),lo.time(),CalibrationMath.slope(lo.offset(),lo.time(),hi.offset(),hi.time()));
+        else if(lo!=null||hi!=null){Anchor near=lo!=null?lo:hi;offset=CalibrationMath.inverse(time,near.offset(),near.time(),slope);}
+        else offset=(int)Math.round(time/slope);
+        return Math.max(0,Math.min(matcher.textLength,offset));
     }
     private void check()throws InterruptedException{if(stop.get())throw new InterruptedException("Anulowano");}
     private void ensureModel()throws Exception{
         if(whisper!=null)return;
-        check();File modelFile=ModelCache.ensure(context,model,stop,(p,s)->update.report(s));
-        check();update.report("Wczytywanie modelu Whisper…");
-        whisper=WhisperContext.create(modelFile.getAbsolutePath());check();
+        check();whisper=WhisperResident.acquire(context,model,stop,update);check();
     }
     private static String modelMetadata(Context c,Uri uri){
         try(android.database.Cursor cur=c.getContentResolver().query(uri,new String[]{android.provider.OpenableColumns.SIZE,android.provider.DocumentsContract.Document.COLUMN_LAST_MODIFIED},null,null,null)){
@@ -93,7 +170,7 @@ final class BookSync {
         return new Result(matcher.book.get(word).offset(),p.track(),p.ms(),phrase);
     }
     private Result toText(long absolute)throws Exception{
-        int expected=(int)(matcher.textLength*(absolute/(double)timeline.total()));
+        int expected=expectedText(absolute);
         long[] offsets={-4000,0,-8000,4000,-12000,8000};
         for(int i=0;i<offsets.length;i++){
             check();update.report("Słuchanie → czytanie: próba "+(i+1)+"/"+offsets.length);
@@ -180,10 +257,10 @@ final class BookSync {
     private Anchor upper(int offset){Anchor best=null;for(Anchor a:anchors)if(a.offset()>=offset&&(best==null||a.offset()<best.offset()))best=a;return best;}
     private long estimate(int offset){
         Anchor a=lower(offset),b=upper(offset);
-        double slope=timeline.total()/(double)Math.max(1,matcher.textLength);
+        double slope=globalSlope();
         if(a!=null&&b!=null&&b.offset()>a.offset()&&b.time()>a.time())return a.time()+Math.round((offset-a.offset())*(b.time()-a.time())/(double)(b.offset()-a.offset()));
         Anchor near=a!=null?a:b;
-        return near==null?Math.round(offset*slope):near.time()+Math.round((offset-near.offset())*slope);
+        return near==null?Math.round(offset*slope):CalibrationMath.estimate(offset,near.offset(),near.time(),slope);
     }
     private void remember(SyncMatcher.Hit h,List<Spoken> words)throws Exception{
         for(int i=0;i<h.length();i++){
