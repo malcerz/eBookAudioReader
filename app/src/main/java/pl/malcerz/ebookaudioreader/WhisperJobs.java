@@ -8,7 +8,7 @@ final class WhisperJobs {
     static void submit(AtomicBoolean stop,Runnable job){
         worker.execute(()->{
             synchronized(WhisperJobs.class){active=stop;}
-            try{if(!stop.get())job.run();}
+            try{job.run();}
             finally{synchronized(WhisperJobs.class){active=null;}}
         });
     }

@@ -200,8 +200,8 @@ public final class MainActivity extends Activity implements ReaderView.Listener 
         });
         TextView whisper=new TextView(this);whisper.setText("Whisper – rozpoznawanie mowy");panel.addView(whisper);
         Button model=new Button(this);model.setText("Wybór modelu");panel.addView(model);
-        Button toAudio=new Button(this);toAudio.setText("Synchronizuj audiobook → pozycja czytania");panel.addView(toAudio);
-        Button toText=new Button(this);toText.setText("Synchronizuj e-book → pozycja słuchania");panel.addView(toText);
+        Button toAudio=new Button(this);toAudio.setText("Czytanie → słuchanie (ustaw audiobook)");panel.addView(toAudio);
+        Button toText=new Button(this);toText.setText("Słuchanie → czytanie (ustaw e-book)");panel.addView(toText);
         Button transcribe=new Button(this);transcribe.setText("Pełna transkrypcja Whisper (opcjonalna)");panel.addView(transcribe);
         AlertDialog d=new AlertDialog.Builder(this).setTitle("Audiobook").setView(scroll).setPositiveButton("Zamknij",null).create();
         pick.setOnClickListener(v->{d.dismiss();chooseAudioFolder();});

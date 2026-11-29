@@ -32,7 +32,7 @@ public final class AudiobookService extends Service {
     private int index,serial;
     private long position;
     private float speed=1f;
-    private boolean ready,preparing,wantsPlay,scanning,foreground,completed;
+    private boolean ready,preparing,wantsPlay,scanning,foreground,completed,initialSeek;
     private final Runnable tick=new Runnable(){
         public void run(){if(player!=null&&ready){save();state();notifyListener();}ui.postDelayed(this,1000);}
     };
@@ -74,7 +74,7 @@ public final class AudiobookService extends Service {
     int index(){return index;}
     float speed(){return speed;}
     long duration(){try{return ready&&player!=null?Math.max(0,player.getDuration()):0;}catch(IllegalStateException e){return 0;}}
-    long position(){try{return ready&&player!=null?Math.max(0,player.getCurrentPosition()):position;}catch(IllegalStateException e){return position;}}
+    long position(){try{return ready&&player!=null&&!initialSeek?Math.max(0,player.getCurrentPosition()):position;}catch(IllegalStateException e){return position;}}
     void selectBook(String key){
         if(key==null||key.equals(book))return;
         save();pause();releasePlayer();serial++;book=key;
@@ -150,8 +150,15 @@ public final class AudiobookService extends Service {
             m.setOnPreparedListener(mp->{
                 if(player!=mp)return;
                 preparing=false;ready=true;
-                if(position>0)mp.seekTo(Math.min(position,Math.max(0,mp.getDuration()-1)),MediaPlayer.SEEK_CLOSEST);
-                if(wantsPlay)startPrepared();else{state();notifyListener();}
+                if(position>0){
+                    initialSeek=true;
+                    mp.setOnSeekCompleteListener(seeked->{
+                        if(player!=seeked)return;
+                        initialSeek=false;seeked.setOnSeekCompleteListener(null);
+                        if(wantsPlay)startPrepared();else{state();notifyListener();}
+                    });
+                    mp.seekTo(Math.min(position,Math.max(0,mp.getDuration()-1)),MediaPlayer.SEEK_CLOSEST);
+                }else if(wantsPlay)startPrepared();else{state();notifyListener();}
             });
             m.setOnCompletionListener(mp->{
                 if(player!=mp)return;
@@ -163,7 +170,7 @@ public final class AudiobookService extends Service {
         }catch(Exception e){failure("Nie można otworzyć pliku audio",e);}
     }
     private void startPrepared(){
-        if(!ready||player==null||!wantsPlay)return;
+        if(!ready||player==null||!wantsPlay||initialSeek)return;
         try{
             player.setPlaybackParams(new PlaybackParams().setSpeed(speed).setPitch(1f));
             player.start();status="";state();refreshNotification();notifyListener();
@@ -208,9 +215,9 @@ public final class AudiobookService extends Service {
     }
     private void releasePlayer(){
         if(player!=null){player.release();player=null;}
-        ready=false;preparing=false;
+        ready=false;preparing=false;initialSeek=false;
     }
-    private void save(){if(ready&&player!=null){try{position=player.getCurrentPosition();}catch(Exception ignored){}}savePosition();}
+    private void save(){if(ready&&player!=null&&!initialSeek){try{position=player.getCurrentPosition();}catch(Exception ignored){}}savePosition();}
     private void savePosition(){
         if(book.isEmpty())return;
         SharedPreferences.Editor e=prefs.edit().putInt(book+".index",index).putLong(book+".position",position);

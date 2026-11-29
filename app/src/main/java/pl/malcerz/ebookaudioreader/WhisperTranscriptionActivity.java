@@ -75,5 +75,5 @@ public final class WhisperTranscriptionActivity extends Activity {
     private void cancel(){WhisperJobs.cancel(stop);status.setText("Anulowanie…");cancel.setEnabled(false);}
     @Override public void onBackPressed(){if(running)new AlertDialog.Builder(this).setMessage("Przerwać transkrypcję? Ukończone pliki pozostaną zapisane.")
         .setNegativeButton("Kontynuuj",null).setPositiveButton("Przerwij",(d,i)->{cancel();finish();}).show();else super.onBackPressed();}
-    @Override protected void onDestroy(){if(running){stop.set(true);try{WhisperLib.setAbortRequested(true);}catch(Throwable ignored){}}super.onDestroy();}
+    @Override protected void onDestroy(){if(running)WhisperJobs.cancel(stop);super.onDestroy();}
 }
