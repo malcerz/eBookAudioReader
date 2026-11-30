@@ -129,6 +129,7 @@ public final class AudiobookService extends Service {
     }
     void toggle(){if(playing())pause();else play();}
     void play(){
+        ReaderTts.stop(this);
         if(scanning||tracks.isEmpty()){notifyListener();return;}
         if(completed){index=0;position=0;completed=false;releasePlayer();}
         wantsPlay=true;

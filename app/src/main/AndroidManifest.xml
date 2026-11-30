@@ -2,9 +2,17 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
-    <application android:label="eBookAudioReader" android:allowBackup="false"
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent></queries>
+    <application android:name="pl.czytacz.CzytaczApp" android:label="eBookAudioReader" android:extractNativeLibs="true" android:allowBackup="false"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <service android:name=".AudiobookService" android:exported="false" android:foregroundServiceType="mediaPlayback"/>
+        <service android:name="pl.czytacz.tts.ReadingService" android:exported="false" android:foregroundServiceType="mediaPlayback"/>
+        <service android:name="pl.czytacz.tts.ModelDownloadService" android:exported="false" android:foregroundServiceType="dataSync" android:stopWithTask="false"/>
+        <service android:name="pl.czytacz.tts.ReverbWorker" android:exported="false" android:process=":reverb"/>
+        <activity android:name=".TtsSettingsActivity" android:exported="false"/>
         <activity android:name=".WhisperSettingsActivity" android:exported="false"/>
         <activity android:name=".MainActivity" android:exported="true" android:enableOnBackInvokedCallback="false">
             <intent-filter>

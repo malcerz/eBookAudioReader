@@ -190,6 +190,12 @@ final class ReaderView extends View {
     int findText(String query,int from,boolean forward) {
         return ReadingPosition.find(text,query,from,forward);
     }
+    void showSpeech(int start,int end) {
+        if(start<0||start>=text.length())return;
+        ensurePage();
+        matchStart=start;matchEnd=Math.min(text.length(),end);
+        if(start<anchor||start>=page.end())jumpTo(start);else invalidate();
+    }
     void showMatch(int start,int length) {
         matchStart=start;matchEnd=Math.min(text.length(),start+length);
         int target=start;

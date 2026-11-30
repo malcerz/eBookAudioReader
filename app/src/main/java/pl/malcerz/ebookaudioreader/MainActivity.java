@@ -31,6 +31,9 @@ public final class MainActivity extends Activity implements ReaderView.Listener 
     private TextView progressLabel,pageLabel;
     private ImageView playIcon;
     private AudiobookService audio;
+    private final android.os.Handler ttsUi=new android.os.Handler(android.os.Looper.getMainLooper());
+    private int spokenOffset=-1;
+    private final Runnable ttsTick=new Runnable(){public void run(){refreshTts();ttsUi.postDelayed(this,150);}};
     private boolean audioBound;
     private String audioBookKey;
     private Runnable audioDialogRefresh;
@@ -90,8 +93,8 @@ public final class MainActivity extends Activity implements ReaderView.Listener 
         toolbarIcon(R.drawable.ic_smaller,"Mniejsza czcionka",()->changeFont(-1),null);
         toolbarIcon(R.drawable.ic_larger,"Większa czcionka",()->changeFont(1),null);
         toolbarIcon(R.drawable.ic_search,"Szukaj w tekście",this::searchDialog,null);
-        toolbarIcon(R.drawable.ic_audio_menu,"Menu audiobooka",this::audioMenu,null);
-        playIcon=toolbarIcon(R.drawable.ic_audio_play,"Odtwarzaj / pauza",this::toggleAudio,null);
+        toolbarIcon(R.drawable.ic_audio_menu,"Menu audiobooka / czytania na głos",this::audioMenu,this::ttsMenu);
+        playIcon=toolbarIcon(R.drawable.ic_audio_play,"Odtwarzaj / pauza",this::toggleAudio,this::ttsMenu);
         progressLabel=toolbarText("0,0%","Procent czytania",1.35f);
         root.addView(toolbar,new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,Math.round(reader.dp(44))));
@@ -144,6 +147,7 @@ public final class MainActivity extends Activity implements ReaderView.Listener 
         progressLabel.setText(value);progressLabel.setContentDescription("Postęp "+value);
     }
     private void setAudioBook(String key){
+        if(audioBookKey!=null&&!audioBookKey.equals(key))ReaderTts.stop(this);
         audioBookKey=key;if(audio!=null)audio.selectBook(key);
     }
     private static String audioKey(String text){
@@ -153,14 +157,38 @@ public final class MainActivity extends Activity implements ReaderView.Listener 
         }catch(java.security.NoSuchAlgorithmException e){throw new IllegalStateException(e);}
     }
     private void updateAudioUi(){
-        if(playIcon!=null){boolean playing=audio!=null&&audio.playing();
+        if(playIcon!=null){boolean playing=ReaderTts.busy(this)||(audio!=null&&audio.playing());
             playIcon.setImageResource(playing?R.drawable.ic_audio_pause:R.drawable.ic_audio_play);
-            playIcon.setContentDescription(playing?"Wstrzymaj audiobook":"Odtwarzaj audiobook");}
+            playIcon.setContentDescription(playing?"Wstrzymaj odtwarzanie":"Odtwarzaj audiobook lub TTS");}
         if(audioDialogRefresh!=null)audioDialogRefresh.run();
     }
     private void toggleAudio(){
+        if(ReaderTts.busy(this)){ReaderTts.stop(this);if(spokenOffset>=0)reader.jumpToSync(spokenOffset);updateAudioUi();return;}
         if(audio==null||loading||audioBookKey==null)return;
-        if(audio.tracks().isEmpty()){audioMenu();return;}audio.toggle();
+        if(audio.tracks().isEmpty()){ttsMenu();return;}audio.toggle();
+    }
+    private void refreshTts(){
+        if(reader==null)return;
+        if(!loading&&ReaderTts.isBook(this,audioBookKey)&&ReaderTts.busy(this)){
+            int a=ReaderTts.wordStart(this),b=ReaderTts.wordEnd(this);
+            if(a>=0&&b>a&&a!=spokenOffset){spokenOffset=a;reader.showSpeech(a,b);prefs.edit().putInt("offset",a).apply();}
+        }
+        String error=ReaderTts.error(this);
+        if(error!=null){ReaderTts.clearError(this);new AlertDialog.Builder(this).setTitle("Czytanie na głos").setMessage(error).setPositiveButton("OK",null).show();}
+        if(playIcon!=null){boolean playing=ReaderTts.busy(this)||(audio!=null&&audio.playing());playIcon.setImageResource(playing?R.drawable.ic_audio_pause:R.drawable.ic_audio_play);}
+    }
+    private void ttsMenu(){
+        if(loading)return;
+        String[] items={"Czytaj e-book od bieżącego miejsca","Wstrzymaj czytanie","Czytaj własny tekst","Głosy i ustawienia TTS"};
+        new AlertDialog.Builder(this).setTitle("Czytanie na głos").setItems(items,(d,i)->{
+            switch(i){
+                case 0 -> {if(audio!=null)audio.pause();spokenOffset=-1;ReaderTts.start(this,reader.syncText(),reader.getAnchor(),audioBookKey==null?"demo":audioBookKey);}
+                case 1 -> {ReaderTts.stop(this);if(spokenOffset>=0)reader.jumpToSync(spokenOffset);}
+                case 2 -> {android.widget.EditText input=new android.widget.EditText(this);input.setHint("Wpisz lub wklej tekst");input.setMinLines(5);input.setGravity(android.view.Gravity.TOP);input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+                    new AlertDialog.Builder(this).setTitle("Czytaj tekst").setView(input).setNegativeButton("Anuluj",null).setPositiveButton("Czytaj",(a,b)->{String text=input.getText().toString();if(!text.trim().isEmpty()){if(audio!=null)audio.pause();spokenOffset=-1;ReaderTts.startText(this,text);}}).show();}
+                case 3 -> {if(audio!=null)audio.pause();ReaderTts.stop(this);startActivity(new Intent(this,TtsSettingsActivity.class));}
+            }
+        }).setNegativeButton("Zamknij",null).show();
     }
     private void chooseAudioFolder(){
         if(loading||audioBookKey==null)return;
@@ -175,6 +203,7 @@ public final class MainActivity extends Activity implements ReaderView.Listener 
         if(loading||audioBookKey==null||audio==null){Toast.makeText(this,"Wczytywanie audiobooka",Toast.LENGTH_SHORT).show();return;}
         ScrollView scroll=new ScrollView(this);LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);
         int pad=Math.round(reader.dp(16));panel.setPadding(pad,pad,pad,pad);scroll.addView(panel);
+        Button tts=new Button(this);tts.setText("Czytanie na głos (TTS)");panel.addView(tts);
         TextView folder=new TextView(this);panel.addView(folder);
         Button pick=new Button(this);pick.setText("Wybierz folder z plikami audio");panel.addView(pick);
         TextView track=new TextView(this);panel.addView(track);
@@ -204,6 +233,7 @@ public final class MainActivity extends Activity implements ReaderView.Listener 
         Button toText=new Button(this);toText.setText("Słuchanie → czytanie (ustaw e-book)");panel.addView(toText);
         Button calibrate=new Button(this);calibrate.setText("Kalibracja audiobooka (⅓ i ⅔)");panel.addView(calibrate);
         AlertDialog d=new AlertDialog.Builder(this).setTitle("Audiobook").setView(scroll).setPositiveButton("Zamknij",null).create();
+        tts.setOnClickListener(v->{d.dismiss();ttsMenu();});
         pick.setOnClickListener(v->{d.dismiss();chooseAudioFolder();});
         model.setOnClickListener(v->{d.dismiss();startActivity(new Intent(this,WhisperSettingsActivity.class));});
         toAudio.setOnClickListener(v->{d.dismiss();sync(true);});
@@ -236,7 +266,7 @@ public final class MainActivity extends Activity implements ReaderView.Listener 
         if(syncStop!=null||audio==null||audio.tracks().isEmpty()||loading)return;
         String model=getSharedPreferences("whisper",MODE_PRIVATE).getString("model_uri","");
         if(model.isEmpty()){Toast.makeText(this,"Wybierz model Whisper",Toast.LENGTH_LONG).show();startActivity(new Intent(this,WhisperSettingsActivity.class));return;}
-        audio.pause();
+        ReaderTts.stop(this);audio.pause();
         final String key=audioBookKey,book=reader.syncText();
         final int offset=reader.getAnchor(),pageEnd=reader.visibleEnd(),track=audio.index();
         final long time=audio.position();
@@ -448,7 +478,8 @@ public final class MainActivity extends Activity implements ReaderView.Listener 
         state.putBoolean("controlsVisible",controlsVisible);
         super.onSaveInstanceState(state);
     }
-    @Override protected void onResume(){super.onResume();WhisperJobs.preload(this);}
+    @Override protected void onResume(){super.onResume();WhisperJobs.preload(this);ttsUi.removeCallbacks(ttsTick);ttsUi.post(ttsTick);}
+    @Override protected void onPause(){ttsUi.removeCallbacks(ttsTick);super.onPause();}
     @Override public void onBackPressed() {
         if(controlsVisible) { controlsVisible=false; applyScreenMode(); }
         else super.onBackPressed();
@@ -503,7 +534,7 @@ public final class MainActivity extends Activity implements ReaderView.Listener 
         String[] items={simulate?"Wyłącz symulację aparatu":"Włącz symulację aparatu",
                 "Wróć do tekstu testowego","Pozycja: "+reader.getAnchor()+" / "+reader.length(),
                 "Pełny ekran"};
-        new AlertDialog.Builder(this).setTitle("eBookAudioReader 0.7.0").setItems(items,(d,i)-> {
+        new AlertDialog.Builder(this).setTitle("eBookAudioReader 0.8.0").setItems(items,(d,i)-> {
             switch(i) {
                 case 0 -> { simulate=!simulate; prefs.edit().putBoolean("simulate",simulate).apply();
                     reader.setSimulate(simulate); }
@@ -657,6 +688,7 @@ public final class MainActivity extends Activity implements ReaderView.Listener 
         dialog.show();
     }
     @Override protected void onDestroy() {
+        ttsUi.removeCallbacks(ttsTick);
         audioDialogRefresh=null;
         if(syncStop!=null)WhisperJobs.cancel(syncStop);
         if(syncDialog!=null)syncDialog.dismiss();

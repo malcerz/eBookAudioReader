@@ -1,7 +1,40 @@
-plugins { id 'com.android.application' }
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
+import java.util.zip.ZipEntry
+
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+    id 'org.jetbrains.kotlin.plugin.compose'
+}
+def sherpaVersion = '1.13.7'
+def sherpaAar = file("libs/sherpa-onnx-${sherpaVersion}.aar")
+if (!sherpaAar.exists()) {
+    sherpaAar.parentFile.mkdirs()
+    new URI("https://github.com/k2-fsa/sherpa-onnx/releases/download/v${sherpaVersion}/sherpa-onnx-${sherpaVersion}.aar").toURL().withInputStream { input ->
+        sherpaAar.withOutputStream { out -> out << input }
+    }
+}
+def sherpaSharedAar = file("libs/sherpa-onnx-${sherpaVersion}-shared-ort.aar")
+if (!sherpaSharedAar.exists() || sherpaSharedAar.lastModified() < sherpaAar.lastModified()) {
+    def tmp = file(sherpaSharedAar.path + '.tmp')
+    new ZipInputStream(new BufferedInputStream(new FileInputStream(sherpaAar))).withCloseable { input ->
+        new ZipOutputStream(new BufferedOutputStream(new FileOutputStream(tmp))).withCloseable { out ->
+            ZipEntry entry
+            while ((entry = input.nextEntry) != null) {
+                if (entry.name.endsWith('/libonnxruntime.so')) continue
+                out.putNextEntry(new ZipEntry(entry.name))
+                if (!entry.isDirectory()) input.transferTo(out)
+                out.closeEntry()
+            }
+        }
+    }
+    if (sherpaSharedAar.exists()) assert sherpaSharedAar.delete()
+    assert tmp.renameTo(sherpaSharedAar)
+}
 android {
     namespace 'pl.malcerz.ebookaudioreader'
-    compileSdk 35
+    compileSdk 36
     ndkVersion '25.2.9519653'
     externalNativeBuild { cmake { path 'src/main/jni/whisper/CMakeLists.txt'; version '3.22.1' } }
     defaultConfig {
@@ -11,19 +44,38 @@ android {
         minSdk 29
         targetSdk 35
         versionCode (System.getenv('GITHUB_RUN_NUMBER') ? 1000 + Integer.parseInt(System.getenv('GITHUB_RUN_NUMBER')) : 4)
-        versionName '0.7.0'
+        versionName '0.8.0'
+        buildConfigField 'String', 'ET_VERSION', '"1.5.1"'
+        buildConfigField 'String', 'BUILD_COMMIT', '"' + (System.getenv('GITHUB_SHA') ?: 'local').take(7) + '"'
     }
-    buildTypes {
-        release { minifyEnabled false }
-    }
+    buildTypes { release { minifyEnabled false } }
+    buildFeatures { compose true; buildConfig true }
+    packaging { jniLibs { useLegacyPackaging true; pickFirsts += ['**/libc++_shared.so','**/libfbjni.so'] } }
     compileOptions {
         coreLibraryDesugaringEnabled true
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
 }
+kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 dependencies {
     implementation 'org.jsoup:jsoup:1.24.1'
+    implementation files(sherpaSharedAar)
+    implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.28.0'
+    implementation 'org.pytorch:executorch-android:1.5.1'
+    implementation 'com.facebook.fbjni:fbjni:0.7.0'
+    implementation 'com.facebook.soloader:nativeloader:0.10.5'
+    implementation 'org.apache.commons:commons-compress:1.28.0'
+    implementation 'androidx.core:core-ktx:1.17.0'
+    implementation 'androidx.activity:activity-compose:1.11.0'
+    implementation 'androidx.lifecycle:lifecycle-runtime-compose:2.9.4'
+    implementation 'androidx.lifecycle:lifecycle-viewmodel-compose:2.9.4'
+    implementation platform('androidx.compose:compose-bom:2025.10.01')
+    implementation 'androidx.compose.ui:ui'
+    implementation 'androidx.compose.material3:material3'
+    implementation 'androidx.compose.material:material-icons-extended'
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2'
     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs_nio:2.1.5'
     testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20250517'
 }
