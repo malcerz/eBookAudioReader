@@ -82,7 +82,7 @@ abstract class NeuralEngine : TtsEngine {
             } catch (t: Throwable) {
                 Log.e("Czytacz", "synthesis failed", t)
                 if (running && job.generation == generation.get()) main.post {
-                    if (running && job.generation == generation.get()) job.listener.onError(t.message ?: t.toString())
+                    if (running && job.generation == generation.get()) job.listener.onError(t.ttsDiagnostic())
                 }
             }
         }
@@ -126,7 +126,7 @@ abstract class NeuralEngine : TtsEngine {
                 } catch (t: Throwable) {
                     Log.e("Czytacz", "playback failed", t)
                     main.post {
-                        if (running && job.generation == generation.get()) job.listener.onError(t.message ?: t.toString())
+                        if (running && job.generation == generation.get()) job.listener.onError(t.ttsDiagnostic())
                     }
                 }
             }

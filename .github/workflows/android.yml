@@ -46,6 +46,19 @@ jobs:
           grep -Fx 'lib/arm64-v8a/libsherpa-onnx-jni.so' /tmp/ebook-libs.txt
           grep -Fx 'lib/arm64-v8a/libonnxruntime.so' /tmp/ebook-libs.txt
           if grep -E 'libQnn|libvulkan_executorch_backend' /tmp/ebook-libs.txt; then exit 1; fi
+          apk=app/build/outputs/apk/release/app-release-unsigned.apk
+          unzip -p "$apk" lib/arm64-v8a/libsherpa-onnx-jni.so > /tmp/libsherpa-onnx-jni.so
+          readelf -d /tmp/libsherpa-onnx-jni.so
+          if readelf -d /tmp/libsherpa-onnx-jni.so | grep -E 'NEEDED.*libonnxruntime\.so'; then
+            echo "Sherpa must not depend on Reverb's dynamic ONNX Runtime"
+            exit 1
+          fi
+          mkdir -p /tmp/ebook-dex
+          unzip -o "$apk" 'classes*.dex' -d /tmp/ebook-dex
+          for dex in /tmp/ebook-dex/classes*.dex; do
+            "$ANDROID_HOME/build-tools/35.0.0/dexdump" "$dex" | grep 'Class descriptor' >> /tmp/ebook-classes.txt || true
+          done
+          grep -F 'Lcom/k2fsa/sherpa/onnx/OfflineTts;' /tmp/ebook-classes.txt
       - name: Sign and verify Release APK
         id: sign
         env:
@@ -91,9 +104,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="v0.8.0-build-${GITHUB_RUN_NUMBER}"
+          tag="v0.8.1-build-${GITHUB_RUN_NUMBER}"
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" eBookAudioReader-release.apk --clobber
           else
-            gh release create "$tag" eBookAudioReader-release.apk --target "$GITHUB_SHA" --title "eBookAudioReader 0.8.0 – build ${GITHUB_RUN_NUMBER}" --notes "Podpisany APK Release. TTS CPU (system, Piper, Supertonic 3, Reverb INT8), czytanie e-booka i własnego tekstu. Kalibracja w 1/3 i 2/3 audiobooka oraz rezydentny model Whisper. ARM64. EPUB/MOBI/TXT. Commit: $GITHUB_SHA" --prerelease
+            gh release create "$tag" eBookAudioReader-release.apk --target "$GITHUB_SHA" --title "eBookAudioReader 0.8.1 – build ${GITHUB_RUN_NUMBER}" --notes "Podpisany APK Release. Poprawka Sherpa: statyczny ONNX Runtime, osobny runtime Reverb, diagnostyka JNI. TTS CPU (system, Piper, Supertonic 3, Reverb INT8), czytanie e-booka i własnego tekstu. Kalibracja w 1/3 i 2/3 audiobooka oraz rezydentny model Whisper. ARM64. EPUB/MOBI/TXT. Commit: $GITHUB_SHA" --prerelease
           fi

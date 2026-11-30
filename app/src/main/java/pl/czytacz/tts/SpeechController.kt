@@ -100,7 +100,7 @@ class SpeechController(private val context: Context, private val models: ModelMa
                 val b = book ?: return
                 try {
                     if (chapter + 1 < b.chapters.size) beginChapter(chapter + 1, 0) else stop()
-                } catch (e: Exception) { fail(e.message ?: e.toString()) }
+                } catch (e: Exception) { fail(e.ttsDiagnostic()) }
             }
     }
 
@@ -197,10 +197,10 @@ class SpeechController(private val context: Context, private val models: ModelMa
                 throw t
             } catch (t: Exception) {
                 Log.e("Czytacz", "TTS start", t)
-                if (token == session) fail(t.message ?: t.toString())
+                if (token == session) fail(t.ttsDiagnostic())
             } catch (t: LinkageError) {
                 Log.e("Czytacz", "TTS native library", t)
-                if (token == session) fail(t.message ?: t.toString())
+                if (token == session) fail(t.ttsDiagnostic())
             } finally {
                 candidate?.release()
             }
@@ -271,7 +271,7 @@ class SpeechController(private val context: Context, private val models: ModelMa
                 val resultList = (_bench.value.results.filterNot { it.label == result.label } + result).takeLast(20)
                 _bench.value = _bench.value.copy(results = resultList)
             } catch (t: CancellationException) { throw t }
-            catch (t: Throwable) { _bench.value = _bench.value.copy(error = t.message ?: t.javaClass.simpleName) }
+            catch (t: Throwable) { _bench.value = _bench.value.copy(error = t.ttsDiagnostic()) }
             finally {
                 e?.release()
                 _bench.value = _bench.value.copy(running = false)
