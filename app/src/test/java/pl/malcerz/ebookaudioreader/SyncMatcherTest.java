@@ -16,4 +16,16 @@ public class SyncMatcherTest{
         SyncMatcher m=new SyncMatcher("Wstęp. To jest bardzo ciekawy fragment polskiej książki.");
         assertNotNull(m.find(Arrays.asList("to","jest","bardzo","inny","fragment","polskiej","książki"),0));
     }
+    @Test public void choosesVerifiedWordNearPlaybackNotLongestRun(){
+        SyncMatcher m=new SyncMatcher("Wstęp. Jeden dwa trzy cztery pięć sześć siedem osiem dziewięć dziesięć.");
+        List<String> audio=Arrays.asList("jeden","dwa","trzy","cztery","pięć","błąd","siedem","osiem","dziewięć","dziesięć");
+        SyncMatcher.Hit longest=m.find(audio,0);
+        assertNotNull(longest);
+        assertEquals(0,longest.audioWord());
+        SyncMatcher.Hit near=m.find(audio,0,8);
+        assertNotNull(near);
+        assertEquals(6,near.audioWord());
+        assertEquals(7,near.bookWord());
+        assertEquals(4,near.length());
+    }
 }

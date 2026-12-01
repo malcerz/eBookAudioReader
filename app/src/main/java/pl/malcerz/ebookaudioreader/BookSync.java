@@ -89,6 +89,8 @@ final class BookSync {
             if(CalibrationMath.valid(first.offset(),first.time(),second.offset(),second.time())
               &&second.offset()<matcher.textLength&&second.time()<timeline.total()){
                 calibrationFirst=first;calibrationSecond=second;
+                if(anchors.stream().noneMatch(p->p.offset()==first.offset()))anchors.add(first);
+                if(anchors.stream().noneMatch(p->p.offset()==second.offset()))anchors.add(second);
             }
         }catch(Exception ignored){}
     }
@@ -108,6 +110,7 @@ final class BookSync {
         if(lo!=null&&hi!=null&&hi.time()>lo.time()&&hi.offset()>lo.offset())
             offset=CalibrationMath.inverse(time,lo.offset(),lo.time(),CalibrationMath.slope(lo.offset(),lo.time(),hi.offset(),hi.time()));
         else if(lo!=null||hi!=null){Anchor near=lo!=null?lo:hi;offset=CalibrationMath.inverse(time,near.offset(),near.time(),slope);}
+        else if(calibrationFirst!=null)offset=CalibrationMath.inverse(time,calibrationFirst.offset(),calibrationFirst.time(),slope);
         else offset=(int)Math.round(time/slope);
         return Math.max(0,Math.min(matcher.textLength,offset));
     }
@@ -169,26 +172,66 @@ final class BookSync {
         SyncTimeline.Position p=timeline.locate(time);
         return new Result(matcher.book.get(word).offset(),p.track(),p.ms(),phrase);
     }
+    private String priorLabel(){return calibrationFirst!=null&&calibrationSecond!=null?"Kalibracja 2/2 + mapa":anchors.isEmpty()?"Bez kalibracji (procent)":"Mapa punktów (bez pełnej kalibracji)";}
+    private String textDiagnostic(int predicted,int actual,int attempts){
+        return String.format(Locale.ROOT,"\n\n%s\nPrzewidywany tekst: %.2f%% · znaleziony: %.2f%%\nPróby audio: %d",
+            priorLabel(),100.0*predicted/Math.max(1,matcher.textLength),100.0*actual/Math.max(1,matcher.textLength),attempts);
+    }
+    private long wordDistance(Spoken word,long absolute){
+        return absolute<word.start()?word.start()-absolute:absolute>word.end()?absolute-word.end():0;
+    }
     private Result toText(long absolute)throws Exception{
-        int expected=expectedText(absolute);
-        long[] offsets={-4000,0,-8000,4000,-12000,8000};
-        for(int i=0;i<offsets.length;i++){
-            check();update.report("Słuchanie → czytanie: próba "+(i+1)+"/"+offsets.length);
-            List<Spoken> words=probe(Math.max(0,absolute+offsets[i]));
-            SyncMatcher.Hit h=match(words,expected);if(h==null)continue;
-            remember(h,words);
-            // Do not jump to a remote phrase if the current time falls outside the verified run.
-            int nearest=-1;long distance=Long.MAX_VALUE;
-            for(int j=0;j<h.length();j++){
-                Spoken w=words.get(h.audioWord()+j);
-                long delta=absolute<w.start()?w.start()-absolute:absolute>w.end()?absolute-w.end():0;
-                if(delta<distance){distance=delta;nearest=j;}
-            }
-            if(nearest>=0&&distance<=3000){
-                Spoken w=words.get(h.audioWord()+nearest);
-                return result(h.bookWord()+nearest,w.start(),phrase(words,h));
-            }
+        int predicted=expectedText(absolute);
+        String initialPrior=priorLabel();
+        // Reuse a very close pair of already verified words when they bound this instant.
+        Anchor lo=null,hi=null;
+        for(Anchor a:anchors){
+            if(a.time()<=absolute&&(lo==null||a.time()>lo.time()))lo=a;
+            if(a.time()>=absolute&&(hi==null||a.time()<hi.time()))hi=a;
         }
+        if(lo!=null&&hi!=null&&hi.time()-lo.time()<=1200&&hi.offset()>=lo.offset()){
+            Anchor near=absolute-lo.time()<=hi.time()-absolute?lo:hi;
+            int word=matcher.wordAt(near.offset());
+            if(!matcher.book.isEmpty()&&matcher.book.get(word).offset()==near.offset())
+                return result(word,near.time(),"Zapisana pozycja"+textDiagnostic(predicted,near.offset(),0));
+        }
+        long[] offsets={-6000,-2000,-10000,2000,-14000,6000};
+        Result fallback=null;long fallbackDistance=Long.MAX_VALUE;
+        int attempts=0;
+        for(int i=0;i<offsets.length;i++){
+            check();
+            long at=clamp(absolute+offsets[i]);
+            if(tried.contains(probeId(at)))continue;
+            attempts++;
+            update.report(String.format(Locale.ROOT,"Słuchanie → czytanie: próba %d/%d\n%s\nPrzewidywany tekst: %.2f%%",attempts,offsets.length,initialPrior,100.0*predicted/Math.max(1,matcher.textLength)));
+            List<Spoken> words=probe(at);
+            if(words.isEmpty())continue;
+            ArrayList<String> tokens=new ArrayList<>();
+            int nearest=0;
+            for(int j=0;j<words.size();j++){
+                tokens.add(words.get(j).text());
+                if(wordDistance(words.get(j),absolute)<wordDistance(words.get(nearest),absolute))nearest=j;
+            }
+            // The globally unique alignment is chosen first, then its verified word
+            // nearest playback is used. Keep all corroborated runs in the map.
+            SyncMatcher.Hit h=matcher.find(tokens,expectedText(at));
+            if(h==null)continue;
+            remember(h,words);
+            SyncMatcher.Hit local=matcher.nearVerifiedRun(h,tokens,nearest);
+            if(local.audioWord()!=h.audioWord())remember(local,words);
+            for(int j=0;j<local.length();j++){
+                Spoken w=words.get(local.audioWord()+j);
+                long distance=wordDistance(w,absolute);
+                if(distance>=fallbackDistance)continue;
+                int word=local.bookWord()+j;
+                fallbackDistance=distance;
+                fallback=result(word,w.start(),phrase(words,h));
+            }
+            if(fallback!=null&&fallbackDistance<=750)
+                return new Result(fallback.offset(),fallback.track(),fallback.ms(),fallback.phrase()+textDiagnostic(predicted,fallback.offset(),attempts));
+        }
+        if(fallback!=null&&fallbackDistance<=3000)
+            return new Result(fallback.offset(),fallback.track(),fallback.ms(),fallback.phrase()+"\nDopasowanie najbliższego potwierdzonego słowa"+textDiagnostic(predicted,fallback.offset(),attempts));
         throw new IOException("Nie znaleziono jednoznacznego tekstu w pobliżu aktualnej pozycji audio.");
     }
     private Result toAudio(int offset,int pageEnd)throws Exception{
@@ -226,7 +269,7 @@ final class BookSync {
                 if(candidate>=0&&candidate<timeline.total()&&!tried.contains(probeId(candidate)))at=candidate;
             }
             if(at==Long.MIN_VALUE)break;
-            update.report(String.format(Locale.ROOT,"Czytanie → słuchanie: próba %d/%d\nPozycja audio %.2f%%",attempt+1,MAX_ATTEMPTS,100.0*at/timeline.total()));
+            update.report(String.format(Locale.ROOT,"Czytanie → słuchanie: próba %d/%d\n%s\nPrzewidywany start: %.2f%% · próbka: %.2f%%",attempt+1,MAX_ATTEMPTS,priorLabel(),100.0*guess/timeline.total(),100.0*at/timeline.total()));
             List<Spoken> words=probe(at);
             SyncMatcher.Hit h=match(words,targetOffset);if(h==null)continue;
             remember(h,words);
@@ -260,6 +303,7 @@ final class BookSync {
         double slope=globalSlope();
         if(a!=null&&b!=null&&b.offset()>a.offset()&&b.time()>a.time())return a.time()+Math.round((offset-a.offset())*(b.time()-a.time())/(double)(b.offset()-a.offset()));
         Anchor near=a!=null?a:b;
+        if(near==null)near=calibrationFirst;
         return near==null?Math.round(offset*slope):CalibrationMath.estimate(offset,near.offset(),near.time(),slope);
     }
     private void remember(SyncMatcher.Hit h,List<Spoken> words)throws Exception{

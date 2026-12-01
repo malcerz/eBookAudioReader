@@ -29,7 +29,8 @@ final class SyncMatcher {
         StringBuilder s=new StringBuilder();for(int i=0;i<n;i++)s.append(words.get(start+i)).append('\u0001');return s.toString();
     }
     /** Candidate seeds are checked globally; distance never breaks a repeated-text tie. */
-    Hit find(List<String> audio,int expectedOffset){
+    Hit find(List<String> audio,int expectedOffset){return find(audio,expectedOffset,-1);}
+    Hit find(List<String> audio,int expectedOffset,int preferredAudioWord){
         if(audio.size()<3||book.size()<3)return null;
         Map<String,List<Integer>> seeds=new HashMap<>();
         for(int i=0;i+3<=audio.size();i++)seeds.computeIfAbsent(key(audio,i,3),k->new ArrayList<>()).add(i);
@@ -50,7 +51,27 @@ final class SyncMatcher {
             else second=Math.max(second,h.score());
         }
         if(best==null||best.score()<5||best.score()-second<2)return null;
+        if(preferredAudioWord>=0)return nearVerifiedRun(best,audio,preferredAudioWord);
         return best;
+    }
+    // Once the alignment is independently corroborated, return the verified run nearest
+    // the playback time rather than always selecting the longest (possibly distant) run.
+    Hit nearVerifiedRun(Hit hit,List<String> audio,int preferred){
+        int diag=hit.bookWord()-hit.audioWord();
+        int start=-1,bestStart=hit.audioWord(),bestLength=hit.length(),bestDistance=Integer.MAX_VALUE;
+        for(int i=0;i<=audio.size();i++){
+            int j=diag+i;
+            boolean same=i<audio.size()&&j>=0&&j<book.size()&&book.get(j).text().equals(audio.get(i));
+            if(same){if(start<0)start=i;continue;}
+            if(start<0)continue;
+            int length=i-start;
+            if(length>=1){
+                int distance=preferred<start?start-preferred:preferred>=i?preferred-(i-1):0;
+                if(distance<bestDistance||distance==bestDistance&&length>bestLength){bestDistance=distance;bestStart=start;bestLength=length;}
+            }
+            start=-1;
+        }
+        return new Hit(diag+bestStart,bestStart,bestLength,hit.score());
     }
     private void scan(int from,int to,List<String> audio,Map<String,List<Integer>> seeds,Map<Integer,Hit> candidates){
         for(int i=from;i<to&&i+3<=book.size();i++){
