@@ -17,6 +17,29 @@ if (!sherpaAar.exists()) {
         assert tmp.renameTo(sherpaAar)
     } finally { tmp.delete() }
 }
+// The static distribution can also contain unused shared ORT binaries.
+ // Keep only ARM64 sherpa native libraries; Reverb supplies the sole dynamic ORT.
+def sherpaArm64Aar = file("libs/sherpa-onnx-static-${sherpaVersion}-arm64-isolated-v1.aar")
+if (!sherpaArm64Aar.exists() || sherpaArm64Aar.lastModified() < sherpaAar.lastModified()) {
+    def tmp = file(sherpaArm64Aar.path + '.tmp')
+    try {
+        new java.util.zip.ZipInputStream(new BufferedInputStream(new FileInputStream(sherpaAar))).withCloseable { input ->
+            new java.util.zip.ZipOutputStream(new BufferedOutputStream(new FileOutputStream(tmp))).withCloseable { out ->
+                java.util.zip.ZipEntry entry
+                while ((entry = input.nextEntry) != null) {
+                    if (entry.name.startsWith('jni/') && !entry.isDirectory()) {
+                        if (!entry.name.startsWith('jni/arm64-v8a/') || entry.name.endsWith('/libonnxruntime.so')) continue
+                    }
+                    out.putNextEntry(new java.util.zip.ZipEntry(entry.name))
+                    if (!entry.isDirectory()) input.transferTo(out)
+                    out.closeEntry()
+                }
+            }
+        }
+        if (sherpaArm64Aar.exists()) assert sherpaArm64Aar.delete()
+        assert tmp.renameTo(sherpaArm64Aar)
+    } finally { tmp.delete() }
+}
 android {
     namespace 'pl.malcerz.ebookaudioreader'
     compileSdk 36
@@ -45,7 +68,7 @@ android {
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 dependencies {
     implementation 'org.jsoup:jsoup:1.24.1'
-    implementation files(sherpaAar)
+    implementation files(sherpaArm64Aar)
     implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.28.0'
     implementation 'org.pytorch:executorch-android:1.5.1'
     implementation 'com.facebook.fbjni:fbjni:0.7.0'
