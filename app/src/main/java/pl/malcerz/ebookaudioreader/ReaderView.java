@@ -318,22 +318,24 @@ final class ReaderView extends View {
         float glyphHeight=fm.bottom-fm.top;
         float step=Math.max(glyphHeight,(fm.descent-fm.ascent)*profile.line);
         float left=Math.min(dp(profile.left),width*.35f);
-        float right=width-Math.min(dp(profile.right),getWidth()*.35f);
+        float right=width-Math.min(dp(profile.right),width*.35f);
         float top=Math.min(dp(profile.top),height*.25f);
-        float bottom=height-Math.min(dp(profile.bottom),getHeight()*.25f);
+        float bottom=height-Math.min(dp(profile.bottom),height*.25f);
         List<Slots.Hole> holes=new ArrayList<>();
         if(useHoles){
             for(Slots.Hole h:rawHoles)holes.add(h.scaled(profile.cutoutScale/100f));
             if(simulate)holes.add(new Slots.Hole(width/2f-dp(13),0,width/2f+dp(13),dp(26),true).scaled(profile.cutoutScale/100f));
         }
-        int pos=start;
+        int pos=ParagraphSpacing.skip(text,start,limit);
+        float extent=0;
         for(float y=top; y+glyphHeight<=bottom+.01f && pos<limit; y+=step) {
             rows.add(new Row(pos,y-top));
+            extent=y-top+step;
             List<Slots.Span> spans=Slots.forRow(left,right,y-fm.top+fm.ascent,y-fm.top+fm.descent,holes,dp(profile.clearance));
             if(spans.isEmpty()) continue;
             pos=skipSpaces(pos);
             if(pos>=limit) break;
-            if(text.charAt(pos)=='\n') { pos++; continue; }
+            if(text.charAt(pos)=='\n') { pos=ParagraphSpacing.skip(text,pos,limit); continue; }
             int paraEnd=text.indexOf('\n',pos);
             if(paraEnd<0) paraEnd=limit; else paraEnd=Math.min(paraEnd,limit);
             boolean full=spans.size()==1 && spans.get(0).left()==left && spans.get(0).right()==right;
@@ -369,12 +371,15 @@ final class ReaderView extends View {
                 }
                 pos=skipSpaces(end);
                 if(pos>=paraEnd) {
-                    if(pos<limit && text.charAt(pos)=='\n') pos++;
+                    if(pos<limit && text.charAt(pos)=='\n') {
+                        pos=ParagraphSpacing.skip(text,pos,limit);
+                        if(pos<limit){y+=ParagraphSpacing.extra(step);extent+=ParagraphSpacing.extra(step);}
+                    }
                     break;
                 }
             }
         }
-        return new Page(Math.min(pos,limit),runs,rows,rows.size()*step);
+        return new Page(Math.min(pos,limit),runs,rows,extent);
     }
 
     private void ensurePage() { if(dirty) { page=layout(anchor); dirty=false; } }
