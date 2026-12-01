@@ -35,7 +35,7 @@ abstract class NeuralEngine : TtsEngine {
     @Volatile override var pitch = 1f
 
     private class Job(val generation: Int, val utt: Utterance, val listener: TtsListener, val bench: BenchmarkWork? = null)
-    private class BenchmarkWork(val context: android.content.Context, val result: kotlinx.coroutines.CompletableDeferred<BenchmarkResult>)
+    private class BenchmarkWork(val context: android.content.Context, val result: kotlinx.coroutines.CompletableDeferred<BenchmarkResult>, val threads: Int)
     private class Segment(
         val job: Job, val startFrame: Long, val endFrame: Long, val sampleRate: Int,
         val words: List<WordSpan>, val wordStartSec: DoubleArray,
@@ -63,7 +63,7 @@ abstract class NeuralEngine : TtsEngine {
             val bench = job.bench
             if (bench != null) {
                 try {
-                    bench.result.complete(TtsBenchmark.run(bench.context, label, { !running || job.generation != generation.get() || !bench.result.isActive }) { text, cancelled ->
+                    bench.result.complete(TtsBenchmark.run(bench.context, label, bench.threads, { !running || job.generation != generation.get() || !bench.result.isActive }) { text, cancelled ->
                         val words = TextSplitter.words(text)
                         val spoken = words.joinToString(" ") { spokenForm(text.substring(it.start, it.end)) }
                         synthesize(spoken, cancelled)
@@ -239,7 +239,7 @@ abstract class NeuralEngine : TtsEngine {
         for (u in utterances) synthQueue.putLast(Job(g, u, listener))
     }
 
-    suspend fun benchmark(context: android.content.Context): BenchmarkResult {
+    suspend fun benchmark(context: android.content.Context, threads: Int): BenchmarkResult {
         val result = kotlinx.coroutines.CompletableDeferred<BenchmarkResult>()
         val listener = object : TtsListener {
             override fun onUtteranceStart(id: Int) {}
@@ -247,7 +247,7 @@ abstract class NeuralEngine : TtsEngine {
             override fun onUtteranceDone(id: Int) {}
             override fun onError(message: String) {}
         }
-        synthQueue.putLast(Job(generation.get(), Utterance(-1, ""), listener, BenchmarkWork(context, result)))
+        synthQueue.putLast(Job(generation.get(), Utterance(-1, ""), listener, BenchmarkWork(context, result, threads)))
         try { return result.await() } finally { result.cancel() }
     }
 
@@ -269,6 +269,15 @@ abstract class NeuralEngine : TtsEngine {
         // Native model belongs to the synthesis thread; AudioTrack to the player thread.
         // Each releases its own resources in finally, after any in-flight call finishes.
         synthThread.interrupt(); playThread.interrupt()
+    }
+
+    suspend fun releaseAndAwait() {
+        release()
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO + kotlinx.coroutines.NonCancellable) {
+            synthThread.join(180_000)
+            playThread.join(10_000)
+            check(!synthThread.isAlive && !playThread.isAlive) {"Nie zakończono poprzedniej konfiguracji TTS"}
+        }
     }
 
     protected abstract fun releaseModel()

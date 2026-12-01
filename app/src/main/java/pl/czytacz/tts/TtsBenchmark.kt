@@ -13,14 +13,19 @@ import java.util.concurrent.CancellationException
 data class BenchmarkResult(val label: String, val seconds: Double, val audioSeconds: Double,
                            val powerW: Double?, val energyMwh: Double?, val energyCounterMwh: Double?,
                            val cpuMs: Long, val tempStart: Double?, val tempEnd: Double?,
-                           val runs: Int, val powerSamples: Int) {
+                           val runs: Int, val powerSamples: Int, val threads: Int = 0, val idlePowerW: Double? = null) {
+    val realtime get() = audioSeconds / seconds
+    val netEnergyMwh get() = energyMwh?.let { gross -> idlePowerW?.let { idle -> gross - idle*seconds/3.6 } }
+    val netCycleMwh get() = netEnergyMwh?.div(runs)
     fun report(): String {
         fun n(x: Double?) = x?.let { String.format(Locale.US, "%.2f",it) } ?: "n/d"
         val energyPerMinute = energyMwh?.let { it * 60 / audioSeconds }
-        return "$label · ET " + pl.malcerz.ebookaudioreader.BuildConfig.ET_VERSION +
+        return "$label · wątki: "+(if (threads > 0) threads.toString() else "auto")+" · ET " + pl.malcerz.ebookaudioreader.BuildConfig.ET_VERSION +
             "\nSynteza: " + n(seconds) + " s, audio: " + n(audioSeconds) + " s, " + n(audioSeconds/seconds) + "× realtime (" + runs + " cykli)" +
             "\nŚrednia moc telefonu: " + n(powerW) + " W; energia: " + n(energyMwh) + " mWh" +
             "\nEnergia/min audio: " + n(energyPerMinute) + " mWh (próbki prądu: $powerSamples)" +
+            "\nMoc spoczynkowa: "+n(idlePowerW)+" W; energia ponad spoczynek: "+n(netEnergyMwh)+" mWh" +
+            "\nEnergia/cykl: "+n(energyMwh?.div(runs))+" mWh; ponad spoczynek/cykl: "+n(netCycleMwh)+" mWh; ponad spoczynek/min audio: "+n(netEnergyMwh?.let{it*60/audioSeconds})+" mWh" +
             "\nLicznik energii baterii: " + n(energyCounterMwh) + " mWh; CPU procesu/procesów: " + n(cpuMs/1000.0) + " s" +
             "\nTemperatura baterii: " + n(tempStart) + " → " + n(tempEnd) + " °C"
     }
@@ -41,7 +46,7 @@ internal object TtsBenchmark {
             (i?.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1) ?: -1) != 0)
     }
     private fun energy(bm: BatteryManager): Long? = bm.getLongProperty(BatteryManager.BATTERY_PROPERTY_ENERGY_COUNTER).takeIf { it > 0 }
-    fun run(c: Context, label: String, cancelled: () -> Boolean,
+    fun run(c: Context, label: String, threads: Int, cancelled: () -> Boolean,
             generate: (String, () -> Boolean) -> Synthesized?): BenchmarkResult {
         require(!battery(c).plugged) { "Odłącz ładowarkę przed benchmarkiem" }
         fun checkCancelled() { if (cancelled()) throw CancellationException() }
@@ -55,6 +60,23 @@ internal object TtsBenchmark {
         // Warm up outside the measured interval (model initialization is also excluded).
         render(texts.first())
         val bm = c.getSystemService(BatteryManager::class.java)
+        // Idle baseline with initialized model, after warmup and a short settling interval.
+        val settleUntil=SystemClock.elapsedRealtime()+3000
+        while(SystemClock.elapsedRealtime()<settleUntil){checkCancelled();Thread.sleep(100)}
+        val idleSamples=mutableListOf<Pair<Long,Double>>()
+        val idleStart=SystemClock.elapsedRealtimeNanos()
+        while(SystemClock.elapsedRealtimeNanos()-idleStart<10_000_000_000L){
+            checkCancelled()
+            val bat=battery(c)
+            require(!bat.plugged){"Odłącz ładowarkę"}
+            val ua=bm.getLongProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
+            if(ua in -20_000_000L..-1L&&bat.voltage!=null)
+                idleSamples.add(SystemClock.elapsedRealtimeNanos() to (-ua/1_000_000.0*bat.voltage))
+            Thread.sleep(500)
+        }
+        val idleCoverage=if(idleSamples.size>=2)(idleSamples.last().first-idleSamples.first().first)/1e9 else 0.0
+        val idleWatts=if(idleSamples.size>=3&&idleCoverage>=7.5&&idleSamples.zipWithNext().all{(a,b)->b.first-a.first<=2_000_000_000L})
+            idleSamples.zipWithNext().sumOf{(a,b)->(a.second+b.second)*0.5*(b.first-a.first)/1e9}/idleCoverage else null
         val startBat = battery(c)
         require(!startBat.plugged) { "Odłącz ładowarkę" }
         val e0 = energy(bm)
@@ -108,6 +130,6 @@ internal object TtsBenchmark {
         val e1 = energy(bm)
         val counter = if (e0 != null && e1 != null && e0 > e1) (e0-e1)/1_000_000.0 else null
         return BenchmarkResult(label,duration,audioSeconds,watts,watts?.let { it*duration/3.6 },counter,
-            cpuEnd-cpu0+workerCpu,startBat.temp,last.temp,runs,s.size)
+            cpuEnd-cpu0+workerCpu,startBat.temp,last.temp,runs,s.size,threads,idleWatts)
     }
 }

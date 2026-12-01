@@ -51,7 +51,7 @@ class SpeechController(private val context: Context, private val models: ModelMa
     private var chapter = 0
     private var startJob: Job? = null
     private var benchmarkJob: Job? = null
-    data class BenchState(val running: Boolean = false, val label: String = "", val results: List<BenchmarkResult> = emptyList(), val error: String? = null)
+    data class BenchState(val running: Boolean = false, val label: String = "", val results: List<BenchmarkResult> = emptyList(), val error: String? = null, val recommendedThreads: Int? = null, val recommendationKey: String? = null)
     private val _bench = MutableStateFlow(BenchState())
     val bench: StateFlow<BenchState> = _bench
     private val initialization = Mutex()
@@ -120,17 +120,17 @@ class SpeechController(private val context: Context, private val models: ModelMa
         EngineType.PIPER -> {
             val v = ModelCatalog.byId(s.piperModel) ?: throw IllegalStateException("Wybierz głos Piper w ustawieniach czytania")
             if (!models.isInstalled(v)) throw IllegalStateException("Głos ${v.title} nie jest pobrany")
-            PiperEngine(models.modelDir(v), v.title)
+            PiperEngine(models.modelDir(v), v.title, s.piperThreads)
         }
         EngineType.SUPERTONIC -> {
             val v = ModelCatalog.supertonic.first()
             if (!models.isInstalled(v)) throw IllegalStateException("Model Supertonic 3 nie jest pobrany")
-            SupertonicEngine(models.modelDir(v), s.supertonicSpeaker, s.supertonicSteps)
+            SupertonicEngine(models.modelDir(v), s.supertonicSpeaker, s.supertonicSteps, s.supertonicThreads)
         }
         EngineType.REVERB -> {
             val v = ModelCatalog.byId(s.reverbModel) ?: throw IllegalStateException("Wybierz wariant Reverb")
             if (!models.isInstalled(v)) throw IllegalStateException("Model ${v.title} nie jest pobrany")
-            ReverbEngine(context, models.modelDir(v), v.program!!, s.reverbVoice?.let { VoiceProfiles(context).file(it).also { f -> require(f.isFile) { "Brak zapisanego głosu" } } })
+            ReverbEngine(context, models.modelDir(v), v.program!!, s.reverbVoice?.let { VoiceProfiles(context).file(it).also { f -> require(f.isFile) { "Brak zapisanego głosu" } } }, s.reverbThreads)
         }
     }
 
@@ -250,32 +250,46 @@ class SpeechController(private val context: Context, private val models: ModelMa
 
     fun clearError() { _state.value = _state.value.copy(error = null) }
 
-    fun startBenchmark() {
+    fun startBenchmark() = startBenchmark(false)
+    fun startThreadBenchmark() = startBenchmark(true)
+    private fun startBenchmark(sweep: Boolean) {
         if (_bench.value.running || _state.value.speaking || _state.value.loading) return
         val s = TtsSettings.load(context)
         if (s.engine == EngineType.SYSTEM) return
         val previous = startJob
-        releaseEngine()
-        _bench.value = _bench.value.copy(running = true, label = s.engineKey(), error = null)
+        val old = engine
+        stop()
+        engine = null; engineKey = null
+        val key = s.withThreads(4).engineKey()
+        _bench.value = BenchState(running = true, label = s.engineKey())
         benchmarkJob = scope.launch {
-            var e: TtsEngine? = null
+            val results = mutableListOf<BenchmarkResult>()
             try {
                 previous?.join()
-                val engine = createEngine(s)
-                e = engine
-                initialization.withLock { withContext(NonCancellable) { engine.init() } }
-                ensureActive()
-                val neural = engine as NeuralEngine
-                neural.speed = 1f
-                val result = neural.benchmark(context)
-                val resultList = (_bench.value.results.filterNot { it.label == result.label } + result).takeLast(20)
-                _bench.value = _bench.value.copy(results = resultList)
-            } catch (t: CancellationException) { throw t }
-            catch (t: Throwable) { _bench.value = _bench.value.copy(error = t.ttsDiagnostic()) }
-            finally {
-                e?.release()
-                _bench.value = _bench.value.copy(running = false)
-            }
+                if(old is NeuralEngine) old.releaseAndAwait() else old?.release()
+                val variants = if(sweep) listOf(1,2,3,4,6,8) else listOf(s.threads())
+                for((idx,threads) in variants.withIndex()){
+                    ensureActive()
+                    _bench.value = _bench.value.copy(label = "Konfiguracja ${idx+1}/${variants.size} · wątki: ${if(threads==0) "auto" else threads}")
+                    val e=createEngine(s.withThreads(threads)) as NeuralEngine
+                    try{
+                        initialization.withLock { withContext(NonCancellable) { e.init() } }
+                        ensureActive()
+                        e.speed=1f
+                        val result=e.benchmark(context,threads)
+                        results.add(result)
+                        _bench.value=_bench.value.copy(results=results.toList())
+                    }finally{e.releaseAndAwait()}
+                }
+                if(sweep){
+                    // Net energy per identical corpus is the comparison metric.
+                    val best=results.filter{it.realtime>=1.5 && (it.netCycleMwh ?: -1.0)>0}
+                        .minByOrNull{it.netCycleMwh!!}
+                    _bench.value=_bench.value.copy(recommendedThreads=best?.threads,recommendationKey=key)
+                }
+            }catch(t: CancellationException){throw t}
+            catch(t: Throwable){_bench.value=_bench.value.copy(error=t.ttsDiagnostic())}
+            finally{_bench.value=_bench.value.copy(running=false)}
         }
     }
 

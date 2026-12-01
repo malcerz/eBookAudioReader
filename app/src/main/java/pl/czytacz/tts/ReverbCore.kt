@@ -20,7 +20,7 @@ import kotlin.math.roundToInt
  * decoder (codes -> 24 kHz audio) runs as a separate XNNPACK program exported from
  * eustlb/higgs-audio-v2-tokenizer.
  */
-internal class ReverbCore(private val dir: File, private val programFile: String, private val customVoice: File? = null, private val stage: (String) -> Unit) {
+internal class ReverbCore(private val dir: File, private val programFile: String, private val customVoice: File? = null, private val threads: Int = 0, private val stage: (String) -> Unit) {
     var speed = 1f
 
     private var model: Module? = null
@@ -48,10 +48,10 @@ internal class ReverbCore(private val dir: File, private val programFile: String
         val codec = File(dir, DECODER)
         require(program.isFile && program.length() > 0 && codec.isFile && codec.length() > 0) { "Brak plików Reverb" }
         stage("Ładowanie programu $programFile")
-        val m = Module.load(program.absolutePath)
+        val m = Module.load(program.absolutePath, numThreads = threads)
         model = m
         stage("Ładowanie dekodera Higgs")
-        decoder = Module.load(codec.absolutePath)
+        decoder = Module.load(codec.absolutePath, numThreads = threads)
     }
 
     private fun weight(s: String): Double {

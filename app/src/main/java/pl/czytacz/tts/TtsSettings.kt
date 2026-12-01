@@ -13,6 +13,9 @@ data class TtsSettings(
     val reverbVoice: String? = null,
     val speed: Float = 1.0f,
     val pitch: Float = 1.0f,
+    val piperThreads: Int = 4,
+    val supertonicThreads: Int = 4,
+    val reverbThreads: Int = 0,
 ) {
     companion object {
         private const val PREFS = "tts_settings"
@@ -30,6 +33,9 @@ data class TtsSettings(
                 reverbVoice = p.getString("reverbVoice", null),
                 speed = p.getFloat("speed", d.speed),
                 pitch = p.getFloat("pitch", d.pitch),
+                piperThreads = p.getInt("piperThreads",4).coerceIn(1,8),
+                supertonicThreads = p.getInt("supertonicThreads",4).coerceIn(1,8),
+                reverbThreads = p.getInt("reverbThreads",0).coerceIn(0,8),
             )
         }
     }
@@ -46,14 +52,20 @@ data class TtsSettings(
             .putString("reverbVoice", reverbVoice)
             .putFloat("speed", speed)
             .putFloat("pitch", pitch)
+            .putInt("piperThreads",piperThreads)
+            .putInt("supertonicThreads",supertonicThreads)
+            .putInt("reverbThreads",reverbThreads)
             .apply()
     }
+
+    fun threads(): Int = when(engine) { EngineType.PIPER -> piperThreads; EngineType.SUPERTONIC -> supertonicThreads; EngineType.REVERB -> reverbThreads; else -> 0 }
+    fun withThreads(n:Int): TtsSettings = when(engine) { EngineType.PIPER -> copy(piperThreads=n); EngineType.SUPERTONIC -> copy(supertonicThreads=n); EngineType.REVERB -> copy(reverbThreads=n); else -> this }
 
     /** Identifies the loaded voice, so a change of settings reloads the engine. */
     fun engineKey(): String = when (engine) {
         EngineType.SYSTEM -> "system:$systemEngine:$systemVoice"
-        EngineType.PIPER -> "piper:$piperModel"
-        EngineType.SUPERTONIC -> "supertonic:$supertonicSpeaker:$supertonicSteps"
-        EngineType.REVERB -> "reverb:$reverbModel:$reverbVoice"
+        EngineType.PIPER -> "piper:$piperModel:$piperThreads"
+        EngineType.SUPERTONIC -> "supertonic:$supertonicSpeaker:$supertonicSteps:$supertonicThreads"
+        EngineType.REVERB -> "reverb:$reverbModel:$reverbVoice:$reverbThreads"
     }
 }

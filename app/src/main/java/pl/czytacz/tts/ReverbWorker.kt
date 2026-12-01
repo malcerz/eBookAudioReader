@@ -65,7 +65,7 @@ class ReverbWorker : Service() {
                     val voice = b.getString("voice")?.let { File(it).canonicalFile }
                     if (voice != null) require(voice.path.startsWith(noBackupFilesDir.resolve("reverb-voices").canonicalPath + File.separator))
                     Log.i("CzytaczReverb", "Backend program=$program ET=" + pl.malcerz.ebookaudioreader.BuildConfig.ET_VERSION + " SoC=" + (if (android.os.Build.VERSION.SDK_INT >= 31) android.os.Build.SOC_MODEL else android.os.Build.HARDWARE))
-                    val e = ReverbCore(dir, program, voice) { reportStage?.invoke(it) }
+                    val e = ReverbCore(dir, program, voice, b.getInt("threads",0).coerceIn(0,8)) { reportStage?.invoke(it) }
                     core = e
                     e.init()
                     stage("Model gotowy")

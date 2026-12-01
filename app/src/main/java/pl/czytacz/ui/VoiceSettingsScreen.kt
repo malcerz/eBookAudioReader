@@ -126,8 +126,10 @@ fun VoiceSettingsScreen(app: CzytaczApp, onBack: () -> Unit) {
                 OutlinedButton(onClick = { app.speech.stop() }) { Text("Stop") }
             }
             if (settings.engine != EngineType.SYSTEM) {
+                Text("Wątki CPU: "+(if(settings.threads()==0) "auto" else settings.threads().toString()))
+                Slider(value=settings.threads().toFloat().coerceAtLeast(if(settings.engine==EngineType.REVERB) 0f else 1f), onValueChange={update(settings.withThreads(it.toInt()))}, valueRange=(if(settings.engine==EngineType.REVERB) 0f else 1f)..8f, steps=if(settings.engine==EngineType.REVERB) 7 else 6, enabled=!benchmark.running && !speech.speaking && !speech.loading)
                 Text("Benchmark energii · ta sama próbka, tempo 1,00×, bez odtwarzania", style = MaterialTheme.typography.bodySmall)
-                Text("Odłącz ładowarkę, zachowaj tę samą jasność ekranu. Rozgrzewka + pomiar syntezy.", style = MaterialTheme.typography.bodySmall)
+                Text("Odłącz ładowarkę, zachowaj tę samą jasność ekranu. Rozgrzewka, 10 s pomiaru spoczynkowego, min. 45 s syntezy (do 30 cykli).", style = MaterialTheme.typography.bodySmall)
                 if (benchmark.running) {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                     Text("Test: " + benchmark.label)
@@ -135,6 +137,12 @@ fun VoiceSettingsScreen(app: CzytaczApp, onBack: () -> Unit) {
                 } else {
                     OutlinedButton(enabled = !voiceCreation.busy && progress == null && !speech.speaking && !speech.loading,
                         onClick = { app.speech.startBenchmark() }) { Text("Benchmark modelu") }
+                    OutlinedButton(enabled = !voiceCreation.busy && progress == null && !speech.speaking && !speech.loading,
+                        onClick = { app.speech.startThreadBenchmark() }) { Text("Benchmark wątków: 1, 2, 3, 4, 6, 8") }
+                }
+                benchmark.recommendedThreads?.takeIf{benchmark.recommendationKey==settings.withThreads(4).engineKey()}?.let{ n ->
+                    Text("Najmniej energii netto na cykl przy ≥1,5× realtime: $n wątków")
+                    TextButton(onClick={update(settings.withThreads(n))}){Text("Zastosuj $n wątków")}
                 }
                 benchmark.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 benchmark.results.forEach { result ->

@@ -23,7 +23,7 @@ import java.util.concurrent.TimeUnit
 /** Native Reverb runs in a separate process. The reader owns playback. */
 class ReverbEngine(
     private val context: Context, private val dir: File, private val programFile: String,
-    private val customVoice: File? = null
+    private val customVoice: File? = null, private val threads: Int = 0
 ) : NeuralEngine() {
     override val label = "Reverb · $programFile"
     private val id = UUID.randomUUID().toString()
@@ -63,6 +63,7 @@ class ReverbEngine(
             putString("dir", dir.absolutePath)
             putString("program", programFile)
             putString("voice", customVoice?.absolutePath)
+            putInt("threads",threads)
         }, 180_000)
         Unit
     }
