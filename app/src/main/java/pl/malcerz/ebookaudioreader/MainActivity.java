@@ -36,6 +36,10 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
     private TextView progressLabel,pageLabel;
     private ImageView playIcon,ttsIcon;
     private LinearLayout fontGroup;
+    private LinearLayout settingsPanel;
+    private FrameLayout settingsBody;
+    private int settingsTab=1;
+    private androidx.compose.ui.platform.ComposeView ttsSettingsView;
     private final java.util.List<ImageView> toolbarImages=new java.util.ArrayList<>();
     private int barColor,barInk,groupColor,ttsColor,ttsInk;
     private AudiobookService audio;
@@ -100,12 +104,7 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
         ttsIcon=toolbarIcon(R.drawable.ic_tts_play,"Czytaj na głos (TTS)",this::toggleTts,this::ttsMenu);
         toolbarIcon(R.drawable.ic_open,"Otwórz książkę",this::openBook,null);
         toolbarIcon(R.drawable.ic_profile,"Zmień profil",this::chooseProfile,this::editProfile);
-        fontGroup=new LinearLayout(this);fontGroup.setOrientation(LinearLayout.HORIZONTAL);fontGroup.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams fontParams=new LinearLayout.LayoutParams(0,-1,1.7f);
-        fontParams.setMargins(Math.round(reader.dp(2)),Math.round(reader.dp(7)),Math.round(reader.dp(2)),Math.round(reader.dp(7)));
-        toolbar.addView(fontGroup,fontParams);
-        addToolbarIcon(fontGroup,R.drawable.ic_smaller,"Mniejsza czcionka",()->changeFont(-1),null);
-        addToolbarIcon(fontGroup,R.drawable.ic_larger,"Większa czcionka",()->changeFont(1),null);
+        toolbarIcon(R.drawable.ic_settings,"Ustawienia",()->openSettings(1),null);
         toolbarIcon(R.drawable.ic_search,"Szukaj w tekście",this::searchDialog,null);
         toolbarIcon(R.drawable.ic_audio_menu,"Menu audiobooka",this::audioMenu,null);
         playIcon=toolbarIcon(R.drawable.ic_audio_play,"Odtwarzaj audiobook",this::toggleAudio,null);
@@ -216,8 +215,9 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
             if(a>=0&&b>a&&a!=spokenOffset){spokenOffset=a;reader.showSpeech(a,b);prefs.edit().putInt("offset",a).apply();}
         }
         String error=ReaderTts.error(this);
-        if(error!=null){ReaderTts.clearError(this);new MaterialAlertDialogBuilder(this).setTitle("Czytanie na głos").setMessage(error).setPositiveButton("OK",null).show();}
+        if(error!=null&&(settingsPanel==null||settingsTab!=0)){ReaderTts.clearError(this);new MaterialAlertDialogBuilder(this).setTitle("Czytanie na głos").setMessage(error).setPositiveButton("OK",null).show();}
         updateTransport();
+        if(audioDialogRefresh!=null)audioDialogRefresh.run();
     }
     private void ttsMenu(){
         if(loading)return;
@@ -228,7 +228,7 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
                 case 1 -> stopTts();
                 case 2 -> {android.widget.EditText input=new androidx.appcompat.widget.AppCompatEditText(this);input.setHint("Wpisz lub wklej tekst");input.setMinLines(5);input.setGravity(android.view.Gravity.TOP);input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
                     new MaterialAlertDialogBuilder(this).setTitle("Czytaj tekst").setView(input).setNegativeButton("Anuluj",null).setPositiveButton("Czytaj",(a,b)->{String text=input.getText().toString();if(!text.trim().isEmpty()){if(audio!=null)audio.pause();spokenOffset=-1;ReaderTts.startText(this,text);}}).show();}
-                case 3 -> {if(audio!=null)audio.pause();ReaderTts.stop(this);startActivity(new Intent(this,TtsSettingsActivity.class));}
+                case 3 -> openSettings(0);
             }
         }).setNegativeButton("Zamknij",null).show();
     }
@@ -243,6 +243,13 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
     }
     private void audioMenu(){
         if(loading||audioBookKey==null||audio==null){Toast.makeText(this,"Wczytywanie audiobooka",Toast.LENGTH_SHORT).show();return;}
+        final AlertDialog[] holder=new AlertDialog[1];
+        View content=audioSettingsContent(()->{if(holder[0]!=null)holder[0].dismiss();});
+        AlertDialog d=new MaterialAlertDialogBuilder(this).setTitle("Audiobook").setView(content).setPositiveButton("Zamknij",null).create();
+        holder[0]=d;d.setOnDismissListener(v->audioDialogRefresh=null);d.show();
+        if(audioDialogRefresh!=null)audioDialogRefresh.run();
+    }
+    private View audioSettingsContent(Runnable close){
         ScrollView scroll=new ScrollView(this);LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);
         int pad=Math.round(reader.dp(16));panel.setPadding(pad,pad,pad,pad);scroll.addView(panel);
         TextView folder=new TextView(this);panel.addView(folder);
@@ -273,12 +280,11 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
         Button toAudio=new MaterialButton(this);toAudio.setText("Czytanie → słuchanie (ustaw audiobook)");panel.addView(toAudio);
         Button toText=new MaterialButton(this);toText.setText("Słuchanie → czytanie (ustaw e-book)");panel.addView(toText);
         Button calibrate=new MaterialButton(this);calibrate.setText("Kalibracja audiobooka (⅓ i ⅔)");panel.addView(calibrate);
-        AlertDialog d=new MaterialAlertDialogBuilder(this).setTitle("Audiobook").setView(scroll).setPositiveButton("Zamknij",null).create();
-        pick.setOnClickListener(v->{d.dismiss();chooseAudioFolder();});
-        model.setOnClickListener(v->{d.dismiss();startActivity(new Intent(this,WhisperSettingsActivity.class));});
-        toAudio.setOnClickListener(v->{d.dismiss();sync(true);});
-        toText.setOnClickListener(v->{d.dismiss();sync(false);});
-        calibrate.setOnClickListener(v->{d.dismiss();sync(false,true);});
+        pick.setOnClickListener(v->{if(settingsPanel==null)close.run();chooseAudioFolder();});
+        model.setOnClickListener(v->{if(settingsPanel==null)close.run();startActivity(new Intent(this,WhisperSettingsActivity.class));});
+        toAudio.setOnClickListener(v->{close.run();sync(true);});
+        toText.setOnClickListener(v->{close.run();sync(false);});
+        calibrate.setOnClickListener(v->{close.run();sync(false,true);});
         tracks.setOnClickListener(v->{
             if(audio==null||audio.tracks().isEmpty())return;
             String[] names=new String[audio.tracks().size()];
@@ -298,8 +304,7 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
             if(!seeking[0]){long total=audio.duration();seek.setEnabled(total>0);seek.setProgress(total>0?(int)(1000*audio.position()/total):0);time.setText(audioTime(audio.position())+" / "+audioTime(total));}
             speedLabel.setText(String.format(new Locale("pl"),"Prędkość odtwarzania: %.2f× (1–2×)",audio.speed()));
         };
-        Runnable refreshWhisper=new Runnable(){public void run(){if(d.isShowing()){whisper.setText("Whisper – "+WhisperResident.status());whisper.postDelayed(this,500);}}};
-        d.setOnDismissListener(v->{audioDialogRefresh=null;whisper.removeCallbacks(refreshWhisper);});d.show();audioDialogRefresh.run();whisper.post(refreshWhisper);
+        return scroll;
     }
     private void sync(boolean toAudio){sync(toAudio,false);}
     private void sync(boolean toAudio,boolean calibration){
@@ -365,6 +370,61 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
             holes.add(new Slots.Hole(rect.left-loc[0],rect.top-loc[1],rect.right-loc[0],rect.bottom-loc[1],round));
         }
         reader.setPageReference(root.getWidth(),root.getHeight(),holes);
+    }
+    @Override public void fontSizeChanged(float size){
+        Profile p=Profile.load(prefs,active);p.size=size;p.save(prefs,active);updateProgress();
+    }
+    private void openSettings(int tab){
+        if(loading||syncStop!=null)return;
+        if(settingsPanel!=null){selectSettingsTab(tab);return;}
+        controlsVisible=true;
+        settingsPanel=new LinearLayout(this);settingsPanel.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout header=new LinearLayout(this);header.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        ImageButton back=new ImageButton(this);back.setImageResource(android.R.drawable.ic_menu_revert);back.setContentDescription("Wróć do książki");selectable(back);back.setOnClickListener(v->closeSettings());
+        header.addView(back,new LinearLayout.LayoutParams(Math.round(reader.dp(48)),Math.round(reader.dp(48))));
+        TextView title=new TextView(this);title.setText("Ustawienia");title.setTextSize(23);header.addView(title);
+        settingsPanel.addView(header);
+        com.google.android.material.tabs.TabLayout tabs=new com.google.android.material.tabs.TabLayout(this);
+        for(String name:new String[]{"TTS","Czytanie","Audiobook"})tabs.addTab(tabs.newTab().setText(name));
+        settingsPanel.addView(tabs);
+        settingsBody=new FrameLayout(this);settingsPanel.addView(settingsBody,new LinearLayout.LayoutParams(-1,0,1));
+        TextView coffee=new TextView(this);coffee.setText("☕  Postaw mi kawę");coffee.setGravity(android.view.Gravity.CENTER);coffee.setTextSize(14);
+        coffee.setTextColor(MaterialColors.getColor(this,com.google.android.material.R.attr.colorPrimary,0xff6650a4));
+        selectable(coffee);coffee.setOnClickListener(v->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://buycoffee.to/malcerz")));}catch(Exception e){Toast.makeText(this,"Brak przeglądarki",Toast.LENGTH_SHORT).show();}});
+        settingsPanel.addView(coffee,new LinearLayout.LayoutParams(-1,Math.round(reader.dp(48))));
+        root.addView(settingsPanel,new LinearLayout.LayoutParams(-1,0,1));
+        reader.setVisibility(View.GONE);toolbar.setVisibility(View.GONE);
+        tabs.addOnTabSelectedListener(new com.google.android.material.tabs.TabLayout.OnTabSelectedListener(){
+            public void onTabSelected(com.google.android.material.tabs.TabLayout.Tab t){selectSettingsTab(t.getPosition());}
+            public void onTabUnselected(com.google.android.material.tabs.TabLayout.Tab t){}
+            public void onTabReselected(com.google.android.material.tabs.TabLayout.Tab t){}
+        });
+        tabs.selectTab(tabs.getTabAt(tab));if(settingsBody.getChildCount()==0)selectSettingsTab(tab);
+        applyScreenMode();
+    }
+    private void clearSettingsBody(){
+        audioDialogRefresh=null;
+        if(ttsSettingsView!=null){
+            SettingsTtsHost.close(this);ttsSettingsView.disposeComposition();ttsSettingsView=null;
+        }
+        if(settingsBody!=null)settingsBody.removeAllViews();
+    }
+    private void selectSettingsTab(int tab){
+        clearSettingsBody();settingsTab=tab;
+        View content;
+        if(tab==0){
+            if(audio!=null)audio.pause();ReaderTts.stop(this);
+            ttsSettingsView=SettingsTtsHost.create(this,()->closeSettings());content=ttsSettingsView;
+        }else if(tab==1)content=readingSettingsContent();
+        else if(audio!=null&&audioBookKey!=null){content=audioSettingsContent(this::closeSettings);}
+        else {TextView wait=new TextView(this);wait.setText("Wczytywanie audiobooka…");content=wait;}
+        settingsBody.addView(content,new FrameLayout.LayoutParams(-1,-1));
+        if(audioDialogRefresh!=null)audioDialogRefresh.run();
+    }
+    private void closeSettings(){
+        if(settingsPanel==null)return;
+        clearSettingsBody();root.removeView(settingsPanel);settingsPanel=null;settingsBody=null;
+        reader.setVisibility(View.VISIBLE);applyScreenMode();
     }
     private void changeFont(int delta) {
         if(loading) return;
@@ -518,8 +578,9 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
     private void applyScreenMode() {
         if(root==null) return;
         applyReaderChrome();
+        if(settingsPanel!=null){barColor=MaterialColors.getColor(this,com.google.android.material.R.attr.colorSurface,0xffeeeeee);root.setBackgroundColor(barColor);}
         boolean lightBars=androidx.core.graphics.ColorUtils.calculateLuminance(barColor)>.45;
-        toolbar.setVisibility(controlsVisible?View.VISIBLE:View.GONE);
+        toolbar.setVisibility(controlsVisible&&settingsPanel==null?View.VISIBLE:View.GONE);
         updateProgress();
         if(Build.VERSION.SDK_INT>=30) {
             WindowInsetsController c=getWindow().getInsetsController();
@@ -559,6 +620,7 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
     @Override protected void onResume(){super.onResume();WhisperJobs.preload(this);ttsUi.removeCallbacks(ttsTick);ttsUi.post(ttsTick);}
     @Override protected void onPause(){ttsUi.removeCallbacks(ttsTick);super.onPause();}
     @Override public void onBackPressed() {
+        if(settingsPanel!=null){closeSettings();return;}
         if(controlsVisible) { controlsVisible=false; applyScreenMode(); }
         else super.onBackPressed();
     }
@@ -630,7 +692,7 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
         super.onActivityResult(request,result,data);
         if(request==AUDIO_FOLDER){
             if(result==RESULT_OK&&data!=null&&data.getData()!=null&&audio!=null){
-                try{Uri folder=data.getData();getContentResolver().takePersistableUriPermission(folder,Intent.FLAG_GRANT_READ_URI_PERMISSION);audio.chooseFolder(folder);audioMenu();}
+                try{Uri folder=data.getData();getContentResolver().takePersistableUriPermission(folder,Intent.FLAG_GRANT_READ_URI_PERMISSION);audio.chooseFolder(folder);if(settingsPanel==null)audioMenu();else if(audioDialogRefresh!=null)audioDialogRefresh.run();}
                 catch(Exception e){Toast.makeText(this,"Nie można otworzyć folderu: "+e.getMessage(),Toast.LENGTH_LONG).show();}
             }
             return;
@@ -723,7 +785,8 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
         });
         panel.addView(bar);
     }
-    private void editProfile() {
+    private void editProfile() {openSettings(1);}
+    private View readingSettingsContent() {
         Profile p=Profile.load(prefs,active);
         ScrollView scroll=new ScrollView(this);
         LinearLayout panel=new LinearLayout(this);
@@ -743,10 +806,11 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
         }
         panel.addView(colors);
         graySlider(panel,p);
-        slider(panel,"Wielkość fontu (sp)",p.size,12,40,1,v->p.size=v);
+        slider(panel,"Wielkość fontu (sp)",p.size,12,40,.25f,v->p.size=v);
         slider(panel,"Odstęp słów (dp)",p.words,-2,12,.5f,v->p.words=v);
-        slider(panel,"Odstęp liter (% em)",p.letters,-4,12,1,v->p.letters=v);
+        slider(panel,"Kerning / odstęp liter (% em)",p.letters,-4,12,1,v->p.letters=v);
         slider(panel,"Interlinia (×)",p.line,1,2.5f,.05f,v->p.line=v);
+        slider(panel,"Dodatkowy odstęp akapitów (%)",p.paragraph,0,100,5,v->p.paragraph=v);
         slider(panel,"Margines lewy (dp)",p.left,0,48,1,v->p.left=v);
         slider(panel,"Margines prawy (dp)",p.right,0,48,1,v->p.right=v);
         slider(panel,"Margines górny (dp)",p.top,0,48,1,v->p.top=v);
@@ -754,19 +818,23 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
         slider(panel,"Odstęp od aparatu (dp)",p.clearance,0,20,.5f,v->p.clearance=v);
         slider(panel,"Rozmiar otworu aparatu (%)",p.cutoutScale,50,100,1,v->p.cutoutScale=v);
         CheckBox justify=new CheckBox(this); justify.setText("Justowanie"); justify.setChecked(p.justify); panel.addView(justify);
-        AlertDialog dialog=new MaterialAlertDialogBuilder(this).setTitle("Ustawienia profilu").setView(scroll)
-                .setNegativeButton("Anuluj",null).setPositiveButton("Zapisz",null).create();
-        dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+        CheckBox sim=new CheckBox(this);sim.setText("Symulacja wycięcia aparatu");sim.setChecked(simulate);panel.addView(sim);
+        Button save=new MaterialButton(this);save.setText("Zapisz ustawienia profilu");panel.addView(save);
+        save.setOnClickListener(v->{
             String rgb=color.getText().toString().trim();
             if(!rgb.matches("#[0-9a-fA-F]{6}")) { color.setError("Wpisz #RRGGBB"); return; }
-            p.bg=Color.parseColor(rgb); p.name=name.getText().toString().trim();
-            if(p.name.isEmpty()) p.name="Profil "+(active+1);
-            p.justify=justify.isChecked(); p.save(prefs,active); reader.setProfile(p); applyScreenMode(); dialog.dismiss();
-        }));
-        dialog.show();
+            p.bg=Color.parseColor(rgb);p.name=name.getText().toString().trim();
+            if(p.name.isEmpty())p.name="Profil "+(active+1);
+            p.justify=justify.isChecked();p.save(prefs,active);
+            simulate=sim.isChecked();prefs.edit().putBoolean("simulate",simulate).apply();
+            reader.setProfile(p);reader.setSimulate(simulate);
+            Toast.makeText(this,"Zapisano profil",Toast.LENGTH_SHORT).show();
+        });
+        return scroll;
     }
     @Override protected void onDestroy() {
         ttsUi.removeCallbacks(ttsTick);
+        clearSettingsBody();
         audioDialogRefresh=null;
         if(syncStop!=null)WhisperJobs.cancel(syncStop);
         if(syncDialog!=null)syncDialog.dismiss();

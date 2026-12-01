@@ -5,7 +5,7 @@ import android.content.SharedPreferences;
 final class Profile {
     String name;
     int bg, gray;
-    float size, words, letters, line, left, right, top, bottom, clearance, cutoutScale;
+    float size, words, letters, line, left, right, top, bottom, clearance, cutoutScale, paragraph;
     boolean justify;
 
     static Profile load(SharedPreferences prefs, int i) {
@@ -24,6 +24,7 @@ final class Profile {
         p.bottom = prefs.getFloat(k+"bottom", 4);
         p.clearance = prefs.getFloat(k+"clearance.v3", .5f);
         p.cutoutScale = prefs.getFloat(k+"cutoutScale",100);
+        p.paragraph = prefs.getFloat(k+"paragraph",10);
         p.justify = prefs.getBoolean(k+"justify.v2", true);
         return p;
     }
@@ -32,7 +33,7 @@ final class Profile {
         String k = "profile." + i + ".";
         prefs.edit().putString(k+"name",name).putInt(k+"bg",bg).putInt(k+"gray",gray)
             .putFloat(k+"size",size).putFloat(k+"words",words).putFloat(k+"letters",letters)
-            .putFloat(k+"line",line).putFloat(k+"left",left).putFloat(k+"right",right)
+            .putFloat(k+"paragraph",paragraph).putFloat(k+"line",line).putFloat(k+"left",left).putFloat(k+"right",right)
             .putFloat(k+"top",top).putFloat(k+"bottom",bottom)
             .putFloat(k+"clearance.v3",clearance).putFloat(k+"cutoutScale",cutoutScale).putBoolean(k+"justify.v2",justify).apply();
     }

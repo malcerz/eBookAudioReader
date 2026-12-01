@@ -25,6 +25,7 @@ final class ReaderView extends View {
         void position(int offset);
         void word(String word, int start, int end);
         void paginationChanged();
+        void fontSizeChanged(float size);
     }
     private record Run(int start, int end, float left, float right, float baseline,
                        float top, float bottom, float extra, boolean hyphen) {}
@@ -56,6 +57,8 @@ final class ReaderView extends View {
     private final ArrayList<Strip> strips=new ArrayList<>();
     private float scrollY;
     private boolean dragging;
+    private boolean pinching, multiTouch;
+    private float pinchSpan, pinchSize;
     private boolean dirty = true, simulate;
 
     ReaderView(Context context, Listener listener) {
@@ -373,7 +376,7 @@ final class ReaderView extends View {
                 if(pos>=paraEnd) {
                     if(pos<limit && text.charAt(pos)=='\n') {
                         pos=ParagraphSpacing.skip(text,pos,limit);
-                        if(pos<limit){y+=ParagraphSpacing.extra(step);extent+=ParagraphSpacing.extra(step);}
+                        if(pos<limit){y+=step*profile.paragraph/100f;extent+=step*profile.paragraph/100f;}
                     }
                     break;
                 }
@@ -523,8 +526,41 @@ final class ReaderView extends View {
         }
         paint.setWordSpacing(dp(profile.words));
     }
-    @Override public boolean onTouchEvent(MotionEvent event) { boolean handled=gestures.onTouchEvent(event);
-        if(event.getActionMasked()==MotionEvent.ACTION_UP||event.getActionMasked()==MotionEvent.ACTION_CANCEL) endScroll();
-        return handled||dragging||event.getActionMasked()==MotionEvent.ACTION_UP; }
+    private float span(MotionEvent e){
+        return (float)Math.hypot(e.getX(0)-e.getX(1),e.getY(0)-e.getY(1));
+    }
+    private void finishPinch(){
+        if(!pinching)return;
+        pinching=false;resetPageIndex();listener.fontSizeChanged(profile.size);
+    }
+    @Override public boolean onTouchEvent(MotionEvent event) {
+        int action=event.getActionMasked();
+        if(action==MotionEvent.ACTION_DOWN){multiTouch=false;pinching=false;}
+        if(action==MotionEvent.ACTION_POINTER_DOWN){
+            if(!multiTouch){
+                MotionEvent cancel=MotionEvent.obtain(event);cancel.setAction(MotionEvent.ACTION_CANCEL);
+                gestures.onTouchEvent(cancel);cancel.recycle();endScroll();
+                multiTouch=true;
+                if(profile!=null&&event.getPointerCount()==2){
+                    pinchSpan=span(event);pinchSize=profile.size;pinching=true;
+                    removeCallbacks(indexTask);
+                }
+            }else if(event.getPointerCount()>2)finishPinch();
+            return true;
+        }
+        if(multiTouch){
+            if(pinching&&action==MotionEvent.ACTION_MOVE&&event.getPointerCount()==2){
+                float scale=1f+.25f*Math.max(-1f,Math.min(1f,(span(event)-pinchSpan)/Math.max(1,getWidth())));
+                float size=Math.max(12f,Math.min(40f,Math.round(pinchSize*scale*4f)/4f));
+                if(size!=profile.size){profile.size=size;history.clear();changed();}
+            }
+            if(action==MotionEvent.ACTION_POINTER_UP||action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL)finishPinch();
+            if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL)multiTouch=false;
+            return true;
+        }
+        boolean handled=gestures.onTouchEvent(event);
+        if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL)endScroll();
+        return handled||dragging||action==MotionEvent.ACTION_UP;
+    }
     @Override public boolean performClick() { super.performClick(); return true; }
 }

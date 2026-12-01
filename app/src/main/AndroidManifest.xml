@@ -6,7 +6,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent></queries>
-    <application android:name="pl.czytacz.CzytaczApp" android:label="eBookAudioReader" android:extractNativeLibs="true" android:allowBackup="false"
+    <application android:name="pl.czytacz.CzytaczApp" android:label="eBookAudioReader" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:extractNativeLibs="true" android:allowBackup="false"
         android:theme="@style/Theme.EBookReader">
         <service android:name=".AudiobookService" android:exported="false" android:foregroundServiceType="mediaPlayback"/>
         <service android:name="pl.czytacz.tts.ReadingService" android:exported="false" android:foregroundServiceType="mediaPlayback"/>

@@ -64,7 +64,7 @@ private const val SAMPLE = "Dzień dobry. To jest próbka głosu: czytam po pols
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun VoiceSettingsScreen(app: CzytaczApp, onBack: () -> Unit) {
+fun VoiceSettingsScreen(app: CzytaczApp, embedded: Boolean = false, onBack: () -> Unit) {
     var settings by remember { mutableStateOf(TtsSettings.load(app)) }
     fun update(s: TtsSettings) { settings = s; s.save(app) }
     val progress by app.models.progress.collectAsState()
@@ -92,7 +92,7 @@ fun VoiceSettingsScreen(app: CzytaczApp, onBack: () -> Unit) {
     }
 
     Scaffold(topBar = {
-        TopAppBar(title = { Text("Głosy i czytanie") }, navigationIcon = {
+        if(!embedded) TopAppBar(title = { Text("Głosy i czytanie") }, navigationIcon = {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Wstecz") }
         })
     }) { pad ->
