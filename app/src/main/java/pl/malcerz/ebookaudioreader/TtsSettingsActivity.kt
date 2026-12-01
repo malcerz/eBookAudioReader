@@ -12,7 +12,10 @@ class TtsSettingsActivity : ComponentActivity() {
         setContent { MaterialTheme { VoiceSettingsScreen(app) { app.speech.stop(); finish() } } }
     }
     override fun onDestroy() {
-        if (isFinishing && !isChangingConfigurations) (application as CzytaczApp).speech.stop()
+        if (isFinishing && !isChangingConfigurations) {
+            (application as CzytaczApp).speech.cancelBenchmark()
+            (application as CzytaczApp).speech.stop()
+        }
         super.onDestroy()
     }
 }

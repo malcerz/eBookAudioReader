@@ -173,9 +173,9 @@ final class BookSync {
         return new Result(matcher.book.get(word).offset(),p.track(),p.ms(),phrase);
     }
     private String priorLabel(){return calibrationFirst!=null&&calibrationSecond!=null?"Kalibracja 2/2 + mapa":anchors.isEmpty()?"Bez kalibracji (procent)":"Mapa punktów (bez pełnej kalibracji)";}
-    private String textDiagnostic(int predicted,int actual,int attempts){
+    private String textDiagnostic(String prior,int predicted,int actual,int attempts){
         return String.format(Locale.ROOT,"\n\n%s\nPrzewidywany tekst: %.2f%% · znaleziony: %.2f%%\nPróby audio: %d",
-            priorLabel(),100.0*predicted/Math.max(1,matcher.textLength),100.0*actual/Math.max(1,matcher.textLength),attempts);
+            prior,100.0*predicted/Math.max(1,matcher.textLength),100.0*actual/Math.max(1,matcher.textLength),attempts);
     }
     private long wordDistance(Spoken word,long absolute){
         return absolute<word.start()?word.start()-absolute:absolute>word.end()?absolute-word.end():0;
@@ -193,7 +193,7 @@ final class BookSync {
             Anchor near=absolute-lo.time()<=hi.time()-absolute?lo:hi;
             int word=matcher.wordAt(near.offset());
             if(!matcher.book.isEmpty()&&matcher.book.get(word).offset()==near.offset())
-                return result(word,near.time(),"Zapisana pozycja"+textDiagnostic(predicted,near.offset(),0));
+                return result(word,near.time(),"Zapisana pozycja"+textDiagnostic(initialPrior,predicted,near.offset(),0));
         }
         long[] offsets={-6000,-2000,-10000,2000,-14000,6000};
         Result fallback=null;long fallbackDistance=Long.MAX_VALUE;
@@ -228,10 +228,10 @@ final class BookSync {
                 fallback=result(word,w.start(),phrase(words,h));
             }
             if(fallback!=null&&fallbackDistance<=750)
-                return new Result(fallback.offset(),fallback.track(),fallback.ms(),fallback.phrase()+textDiagnostic(predicted,fallback.offset(),attempts));
+                return new Result(fallback.offset(),fallback.track(),fallback.ms(),fallback.phrase()+textDiagnostic(initialPrior,predicted,fallback.offset(),attempts));
         }
         if(fallback!=null&&fallbackDistance<=3000)
-            return new Result(fallback.offset(),fallback.track(),fallback.ms(),fallback.phrase()+"\nDopasowanie najbliższego potwierdzonego słowa"+textDiagnostic(predicted,fallback.offset(),attempts));
+            return new Result(fallback.offset(),fallback.track(),fallback.ms(),fallback.phrase()+"\nDopasowanie najbliższego potwierdzonego słowa"+textDiagnostic(initialPrior,predicted,fallback.offset(),attempts));
         throw new IOException("Nie znaleziono jednoznacznego tekstu w pobliżu aktualnej pozycji audio.");
     }
     private Result toAudio(int offset,int pageEnd)throws Exception{

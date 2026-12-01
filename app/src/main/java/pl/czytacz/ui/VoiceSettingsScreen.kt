@@ -35,6 +35,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -72,6 +74,12 @@ fun VoiceSettingsScreen(app: CzytaczApp, onBack: () -> Unit) {
     val speech by app.speech.state.collectAsState()
     val voiceCreation by app.voices.status.collectAsState()
     val benchmark by app.speech.bench.collectAsState()
+    val hostView = LocalView.current
+    DisposableEffect(hostView,benchmark.running) {
+        val previous = hostView.keepScreenOn
+        if (benchmark.running) hostView.keepScreenOn = true
+        onDispose { hostView.keepScreenOn = previous }
+    }
 
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     fun download(v: ModelVariant) { app.models.download(v) }
