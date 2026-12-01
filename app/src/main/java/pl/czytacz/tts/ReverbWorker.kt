@@ -14,11 +14,12 @@ import java.io.File
 import java.util.UUID
 
 /** Private service in :reverb. Model operations, including destroy, use one native thread. */
-class ReverbWorker : Service() {
+open class ReverbWorker : Service() {
     private lateinit var worker: HandlerThread
     private lateinit var handler: Handler
     private lateinit var messenger: Messenger
     private var core: ReverbCore? = null
+    private var vk: VulkanReverbCore? = null
     private var active: String? = null
     private var reportStage: ((String) -> Unit)? = null
 
@@ -59,28 +60,31 @@ class ReverbWorker : Service() {
                     active = client
                     reportStage = ::stage
                     val program = requireNotNull(b.getString("program"))
-                    require(program == "reverb_xnnpack_8da8w.pte") { "Obsługiwany jest wyłącznie Reverb INT8 CPU" }
+                    require(program == if(this is VulkanReverbWorker) "reverb_vulkan_int4.pte" else "reverb_xnnpack_8da8w.pte") { "Nieprawidłowy wariant Reverb dla procesu" }
                     val dir = File(requireNotNull(b.getString("dir"))).canonicalFile
                     require(dir.path.startsWith(filesDir.resolve("models").canonicalPath + File.separator))
                     val voice = b.getString("voice")?.let { File(it).canonicalFile }
                     if (voice != null) require(voice.path.startsWith(noBackupFilesDir.resolve("reverb-voices").canonicalPath + File.separator))
                     Log.i("CzytaczReverb", "Backend program=$program ET=" + pl.malcerz.ebookaudioreader.BuildConfig.ET_VERSION + " SoC=" + (if (android.os.Build.VERSION.SDK_INT >= 31) android.os.Build.SOC_MODEL else android.os.Build.HARDWARE))
-                    val e = ReverbCore(dir, program, voice, b.getInt("threads",0).coerceIn(0,8)) { reportStage?.invoke(it) }
-                    core = e
-                    e.init()
+                    if(this is VulkanReverbWorker){
+                        val e=VulkanReverbCore(this,dir,voice){reportStage?.invoke(it)}
+                        vk=e;e.init()
+                    }else{
+                        val e=ReverbCore(dir,program,voice,b.getInt("threads",0).coerceIn(0,8)){reportStage?.invoke(it)}
+                        core=e;e.init()
+                    }
                     stage("Model gotowy")
                     send(OK)
                 }
                 SYNTH -> {
-                    check(active == client && core != null) { "Silnik nie został załadowany" }
+                    check(active == client && (core != null || vk != null)) { "Silnik nie został załadowany" }
                     reportStage = ::stage
                     val text = requireNotNull(b.getString("text"))
                     val name = requireNotNull(b.getString("output"))
                     require(name == "reverb-$client-$req.pcm")
-                    val e = checkNotNull(core)
-                    e.speed = b.getFloat("speed", 1f).coerceIn(0.5f, 2.5f)
-                    val cpuStart = android.os.Process.getElapsedCpuTime()
-                    val audio = checkNotNull(e.synthesize(text) { false }) { "Brak dźwięku" }
+                    val speed=b.getFloat("speed",1f).coerceIn(.5f,2.5f)
+                    val cpuStart=android.os.Process.getElapsedCpuTime()
+                    val audio=checkNotNull(if(vk!=null) vk!!.let{it.speed=speed;it.synthesize(text){false}} else checkNotNull(core).let{it.speed=speed;it.synthesize(text){false}}){"Brak dźwięku"}
                     val cpuMs = android.os.Process.getElapsedCpuTime() - cpuStart
                     val path = File(cacheDir, name)
                     DataOutputStream(path.outputStream().buffered()).use { output ->
@@ -111,7 +115,8 @@ class ReverbWorker : Service() {
         core = null
         active = null
         reportStage = null
-        previous?.close()
+        val oldVk=vk;vk=null
+        previous?.close();oldVk?.close()
     }
     override fun onDestroy() {
         handler.post { runCatching { closeCore() }; worker.quitSafely() }
@@ -126,3 +131,6 @@ class ReverbWorker : Service() {
         const val STAGE = 6
     }
 }
+
+/** A separate process prevents the two ExecuTorch runtimes sharing a linker registry. */
+class VulkanReverbWorker : ReverbWorker()

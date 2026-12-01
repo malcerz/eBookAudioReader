@@ -20,7 +20,7 @@ enum class EngineType(val label: String) {
     SYSTEM("Systemowy TTS Androida"),
     SUPERTONIC("Supertonic 3 (sherpa-onnx)"),
     PIPER("Piper (sherpa-onnx)"),
-    REVERB("Reverb (ExecuTorch, eksperymentalny)"),
+    REVERB("Reverb (ExecuTorch CPU / Vulkan)"),
 }
 
 object ModelCatalog {
@@ -90,6 +90,16 @@ object ModelCatalog {
             detail = "CPU XNNPACK · głos męski",
             files = reverbCommon() + ModelFile("$HF/model/executorch/xnnpack/int8a8/reverb_xnnpack_8da8w.pte", "reverb_xnnpack_8da8w.pte", 325_742_336),
             program = "reverb_xnnpack_8da8w.pte",
+        ),
+        ModelVariant(
+            id = "reverb-vulkan-int4", engine = EngineType.REVERB,
+            title = "Reverb · INT4 (GPU Vulkan)", detail = "Vulkan Compute · dekoder FP16 · rozmiar orientacyjny",
+            files = listOf(
+                ModelFile("$HF/model/tokenizer.json", "tokenizer.json", 2_170_389),
+                ModelFile("$HF/voices/pl_male_standard.json", "pl_male_standard.json", 8_867),
+                ModelFile("https://huggingface.co/software-mansion/Reverb-TTS/resolve/main/model/executorch/vulkan/int4/reverb_vulkan_int4.pte", "reverb_vulkan_int4.pte", 180_000_000),
+                ModelFile("https://huggingface.co/software-mansion/higgs-audio-v2-tokenizer-ExecuTorch/resolve/v1.0.0/decoder/vulkan/fp16/codec_decoder_vulkan_fp16.pte", "codec_decoder_vulkan_fp16.pte", 41_000_000),
+            ),program="reverb_vulkan_int4.pte",
         ),
     )
 

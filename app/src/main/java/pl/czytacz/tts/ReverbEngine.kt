@@ -25,7 +25,8 @@ class ReverbEngine(
     private val context: Context, private val dir: File, private val programFile: String,
     private val customVoice: File? = null, private val threads: Int = 0
 ) : NeuralEngine() {
-    override val label = "Reverb · $programFile"
+    private val vulkan=programFile=="reverb_vulkan_int4.pte"
+    override val label = "Reverb · ${if(vulkan) "Vulkan INT4" else "CPU INT8"} · $programFile"
     private val id = UUID.randomUUID().toString()
     private val connected = CountDownLatch(1)
     private val replies = LinkedBlockingQueue<Message>()
@@ -57,7 +58,7 @@ class ReverbEngine(
     }
 
     override suspend fun init() = withContext(Dispatchers.IO) {
-        bound = context.bindService(Intent(context, ReverbWorker::class.java), connection, Context.BIND_AUTO_CREATE)
+        bound = context.bindService(Intent(context, if(vulkan) VulkanReverbWorker::class.java else ReverbWorker::class.java), connection, Context.BIND_AUTO_CREATE)
         check(bound && connected.await(30, TimeUnit.SECONDS) && remote != null) { failure() }
         request(ReverbWorker.INIT, Bundle().apply {
             putString("dir", dir.absolutePath)
@@ -83,7 +84,7 @@ class ReverbEngine(
             return DataInputStream(path.inputStream().buffered()).use { input ->
                 val rate = input.readInt()
                 val count = input.readInt()
-                require(rate == SAMPLE_RATE && count in 1..(SAMPLE_RATE * 20)) { "Nieprawidłowy plik dźwięku Reverb" }
+                require(rate == SAMPLE_RATE && count in 1..(SAMPLE_RATE * 60)) { "Nieprawidłowy plik dźwięku Reverb" }
                 val samples = FloatArray(count) { input.readFloat() }
                 Synthesized(samples, rate, input.readLong())
             }
@@ -95,7 +96,7 @@ class ReverbEngine(
         val exit = if (android.os.Build.VERSION.SDK_INT >= 30) runCatching {
             val am = context.getSystemService(android.app.ActivityManager::class.java)
             am.getHistoricalProcessExitReasons(context.packageName, 0, 10)
-                .firstOrNull { it.processName == context.packageName + ":reverb" && it.timestamp >= startedAt }
+                .firstOrNull { it.processName == context.packageName + (if(vulkan) ":reverb_vulkan" else ":reverb") && it.timestamp >= startedAt }
                 ?.let { info ->
                     val report = NativeCrashReport.describe(info)
                     " Kod zakończenia: " + info.reason + ", status: " + info.status + ".\n" + report

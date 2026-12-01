@@ -255,7 +255,7 @@ class SpeechController(private val context: Context, private val models: ModelMa
     private fun startBenchmark(sweep: Boolean) {
         if (_bench.value.running || _state.value.speaking || _state.value.loading) return
         val s = TtsSettings.load(context)
-        if (s.engine == EngineType.SYSTEM) return
+        if (s.engine == EngineType.SYSTEM || (sweep && s.isVulkan())) return
         val previous = startJob
         val old = engine
         stop()

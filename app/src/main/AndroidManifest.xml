@@ -11,6 +11,7 @@
         <service android:name=".AudiobookService" android:exported="false" android:foregroundServiceType="mediaPlayback"/>
         <service android:name="pl.czytacz.tts.ReadingService" android:exported="false" android:foregroundServiceType="mediaPlayback"/>
         <service android:name="pl.czytacz.tts.ModelDownloadService" android:exported="false" android:foregroundServiceType="dataSync" android:stopWithTask="false"/>
+        <service android:name="pl.czytacz.tts.VulkanReverbWorker" android:exported="false" android:process=":reverb_vulkan"/>
         <service android:name="pl.czytacz.tts.ReverbWorker" android:exported="false" android:process=":reverb"/>
         <activity android:name=".TtsSettingsActivity" android:exported="false"/>
         <activity android:name=".WhisperSettingsActivity" android:exported="false"/>

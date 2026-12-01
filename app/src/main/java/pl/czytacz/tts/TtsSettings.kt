@@ -29,7 +29,7 @@ data class TtsSettings(
                 piperModel = p.getString("piperModel", d.piperModel)!!,
                 supertonicSpeaker = p.getInt("supertonicSpeaker", d.supertonicSpeaker),
                 supertonicSteps = p.getInt("supertonicSteps", d.supertonicSteps),
-                reverbModel = d.reverbModel,
+                reverbModel = p.getString("reverbModel",d.reverbModel)?.takeIf{ModelCatalog.reverb.any{v->v.id==it}} ?: d.reverbModel,
                 reverbVoice = p.getString("reverbVoice", null),
                 speed = p.getFloat("speed", d.speed),
                 pitch = p.getFloat("pitch", d.pitch),
@@ -58,7 +58,8 @@ data class TtsSettings(
             .apply()
     }
 
-    fun threads(): Int = when(engine) { EngineType.PIPER -> piperThreads; EngineType.SUPERTONIC -> supertonicThreads; EngineType.REVERB -> reverbThreads; else -> 0 }
+    fun isVulkan(): Boolean = engine==EngineType.REVERB && reverbModel=="reverb-vulkan-int4"
+    fun threads(): Int = when(engine) { EngineType.PIPER -> piperThreads; EngineType.SUPERTONIC -> supertonicThreads; EngineType.REVERB -> if(isVulkan()) 0 else reverbThreads; else -> 0 }
     fun withThreads(n:Int): TtsSettings = when(engine) { EngineType.PIPER -> copy(piperThreads=n); EngineType.SUPERTONIC -> copy(supertonicThreads=n); EngineType.REVERB -> copy(reverbThreads=n); else -> this }
 
     /** Identifies the loaded voice, so a change of settings reloads the engine. */
