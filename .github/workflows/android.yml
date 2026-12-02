@@ -50,6 +50,10 @@ jobs:
       - name: Build isolated Vulkan runtime
         run: |
           bash scripts/build-reverb-vulkan.sh
+      - name: Verify bundled user guides match GitHub
+        run: |
+          cmp README.md app/src/main/assets/manual-pl.md
+          cmp README.en.md app/src/main/assets/manual-en.md
       - name: Test and build Release
         run: gradle --no-daemon :app:testReleaseUnitTest :app:assembleRelease
       - name: Verify native library is packaged
@@ -124,9 +128,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="v1.0.1-build-${GITHUB_RUN_NUMBER}"
+          tag="v1.0.2-build-${GITHUB_RUN_NUMBER}"
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" eBookAudioReader-release.apk --clobber
           else
-            gh release create "$tag" eBookAudioReader-release.apk --target "$GITHUB_SHA" --title "eBookAudioReader 1.0.1 – build ${GITHUB_RUN_NUMBER}" --notes "Podpisany APK Release. Poprawka ładowania ELF Vulkan: oryginalny runtime bez patchelf i kontrola SONAME/NEEDED/VERNEED. Trzy zakładki ustawień, gest szczypania, ikona aplikacji, Reverb CPU i GPU Vulkan. TTS CPU (system, Piper, Supertonic 3, Reverb INT8), czytanie e-booka i własnego tekstu. Kalibracja w 1/3 i 2/3 audiobooka oraz rezydentny model Whisper. ARM64. EPUB/MOBI/TXT. Commit: $GITHUB_SHA"
+            gh release create "$tag" eBookAudioReader-release.apk --target "$GITHUB_SHA" --title "eBookAudioReader 1.0.2 – build ${GITHUB_RUN_NUMBER}" --notes "Podpisany APK Release. Instrukcja PL/EN, wybór języka interfejsu i kroju czcionki. Trzy zakładki ustawień, gest szczypania, ikona aplikacji, Reverb CPU i GPU Vulkan. TTS CPU (system, Piper, Supertonic 3, Reverb INT8), czytanie e-booka i własnego tekstu. Kalibracja w 1/3 i 2/3 audiobooka oraz rezydentny model Whisper. ARM64. EPUB/MOBI/TXT. Commit: $GITHUB_SHA"
           fi

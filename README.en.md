@@ -1,0 +1,63 @@
+# [Download the latest Release APK](https://github.com/malcerz/eBookAudioReader/releases/latest)
+
+[Polska instrukcja](README.md)
+
+# eBookAudioReader — Czytacz
+
+Read e-books, listen to audiobooks and switch between the text and recording of the same book. The app runs locally on Android 10 or later (ARM64). Internet access is needed for model downloads and updates, not for local reading, speech synthesis or synchronization.
+
+## Features
+
+- DRM-free EPUB, classic MOBI (KF7) and UTF-8 TXT e-books. Imports text without illustrations or original publisher formatting.
+- Full-screen reader: Polish hyphenation, justification, text flowing around the camera cutout, three independent appearance profiles.
+- Local audiobook player with remembered folder, track, position and speed (1–2×), including background playback.
+- Two-way e-book/audiobook synchronization using local Whisper, without transcribing the entire audiobook.
+- Text-to-speech (TTS): Android system, Piper, Supertonic 3 and Reverb (CPU INT8 or GPU Vulkan INT4). Reverb supports custom voices from WAV samples.
+- TTS speed, energy and CPU-thread benchmarks.
+- Polish and English interface. Speech models and synchronization are currently configured primarily for Polish.
+
+## 1. Installation and first launch
+
+Download the signed eBookAudioReader-release.apk from the latest Release and install it. Android may ask permission to install from that source. Updating from an earlier Release preserves data when the app signature is the same.
+
+If no book has been opened, the reader displays this guide. Tap the center of the screen to show the toolbar and select the folder icon. Choose a local book file. The app remembers the last book and position.
+
+## 2. Reading and gestures
+
+- Bottom 20% of the screen: next page. Top 20%: previous page.
+- Vertical swipe: smooth text scrolling.
+- Center of the screen: show or hide the toolbar and system bars.
+- Two-finger pinch: decrease or increase font size. A change in finger separation equal to the screen width changes the font size by 25%.
+- Page number (left) or percentage (right): jump to a page or percentage position.
+- Magnifying glass: text search. Palette icon: switch profile (long press opens settings).
+- Gear icon: TTS, Reading and Audiobook settings.
+
+In Reading settings, choose font family and size, colors, letter and word spacing, line height, additional paragraph spacing, margins, justification and camera cutout geometry. Save the profile. Appearance changes preserve book offsets and calibration.
+
+## 3. Text-to-speech (TTS)
+
+Choose an engine in TTS settings. System TTS uses voices installed in Android. For other engines, download a model or select its files. Voice and speed controls are available, as well as CPU-thread settings for CPU engines.
+
+The book/play button immediately after the page number starts reading from the current position; tap again to stop. Long press opens the TTS menu, including reading your own typed or pasted text.
+
+Reverb offers CPU INT8 and Vulkan INT4 (requires a compatible GPU and Vulkan driver). Select the model and decoder for your variant. For a custom voice, install the encoder, select a clean WAV sample (3–20 s), enter its exact transcript and a name, then create the voice locally. Use voices you have permission to use. The custom voice encoder runs on CPU. Reverb weights are for non-commercial use (CC BY-NC 4.0).
+
+The model benchmark measures synthesis speed and phone energy without playing audio. Unplug the charger and keep screen brightness constant. The thread benchmark compares CPU configurations; it does not apply to Vulkan.
+
+## 4. Audiobooks and synchronization
+
+Open the e-book, select the headphones icon or Audiobook tab, then choose the folder containing recordings of the same book. Files in subfolders are naturally sorted. Select a chapter, seek and adjust playback speed. The right Play/Pause button controls the audiobook independently of TTS. The two sources do not play simultaneously.
+
+To enable synchronization, select a local multilingual Whisper GGML model (.bin), such as ggml-small-q8_0.bin. The model loads in the background and stays in RAM while the app process remains alive.
+
+Run Calibration (⅓ and ⅔) in the audiobook menu. The app recognizes short samples, matches them to the book and saves calibration points. Then select:
+- Reading → listening: find the current e-book passage in the recording.
+- Listening → reading: find the text corresponding to the current audio position.
+
+Matches are verified against recognized words. The audiobook remains paused after synchronization. Matching editions matter; not every recording yields an unambiguous match.
+
+## 5. Language and help
+
+Choose Polski or English in settings. Reopen this guide from settings or the menu reached by long-pressing the page number/percentage. This does not delete the open book.
+
+[Buy me a coffee](https://buycoffee.to/malcerz)

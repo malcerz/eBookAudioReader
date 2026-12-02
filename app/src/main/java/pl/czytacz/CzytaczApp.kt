@@ -12,6 +12,7 @@ class CzytaczApp : Application() {
         private set
     override fun onCreate() {
         super.onCreate()
+        pl.malcerz.ebookaudioreader.UiLanguage.initialize(this)
         models = ModelManager(this)
         speech = SpeechController(this, models)
         voices = VoiceProfiles(this)

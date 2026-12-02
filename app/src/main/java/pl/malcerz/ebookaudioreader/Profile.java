@@ -3,7 +3,7 @@ package pl.malcerz.ebookaudioreader;
 import android.content.SharedPreferences;
 
 final class Profile {
-    String name;
+    String name, font;
     int bg, gray;
     float size, words, letters, line, left, right, top, bottom, clearance, cutoutScale, paragraph;
     boolean justify;
@@ -11,7 +11,8 @@ final class Profile {
     static Profile load(SharedPreferences prefs, int i) {
         String k = "profile." + i + ".";
         Profile p = new Profile();
-        p.name = prefs.getString(k+"name", new String[]{"Dzienny","Sepia","Nocny"}[i]);
+        p.name = prefs.getString(k+"name", new String[]{UiLanguage.tr("Dzienny","Day"),"Sepia",UiLanguage.tr("Nocny","Night")}[i]);
+        p.font = prefs.getString(k+"font","serif");
         p.bg = prefs.getInt(k+"bg", new int[]{0xfff4f4f4,0xffe7d9b8,0xff000000}[i]);
         p.gray = prefs.getInt(k+"gray", i == 2 ? 200 : 25);
         p.size = prefs.getFloat(k+"size", 19);
@@ -31,7 +32,7 @@ final class Profile {
 
     void save(SharedPreferences prefs, int i) {
         String k = "profile." + i + ".";
-        prefs.edit().putString(k+"name",name).putInt(k+"bg",bg).putInt(k+"gray",gray)
+        prefs.edit().putString(k+"name",name).putString(k+"font",font).putInt(k+"bg",bg).putInt(k+"gray",gray)
             .putFloat(k+"size",size).putFloat(k+"words",words).putFloat(k+"letters",letters)
             .putFloat(k+"paragraph",paragraph).putFloat(k+"line",line).putFloat(k+"left",left).putFloat(k+"right",right)
             .putFloat(k+"top",top).putFloat(k+"bottom",bottom)

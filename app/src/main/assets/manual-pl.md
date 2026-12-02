@@ -1,0 +1,63 @@
+# [Pobierz najnowszy Release APK](https://github.com/malcerz/eBookAudioReader/releases/latest)
+
+[English instructions](README.en.md)
+
+# eBookAudioReader — Czytacz
+
+Czytaj e-booki, słuchaj audiobooków i przełączaj się między tekstem a nagraniem tej samej książki. Aplikacja działa lokalnie na Androidzie 10 lub nowszym (ARM64). Internet jest potrzebny do pobrania modeli i aktualizacji, nie do lokalnego czytania, syntezy ani synchronizacji.
+
+## Funkcje
+
+- E-booki EPUB, klasyczny MOBI (KF7) i TXT UTF-8 bez DRM. Importowany jest tekst, bez ilustracji i oryginalnego formatowania wydawcy.
+- Pełnoekranowy czytnik: polskie dzielenie wyrazów, justowanie, tekst opływający wycięcie aparatu, trzy niezależne profile wyglądu.
+- Odtwarzacz lokalnych audiobooków z zapamiętywaniem folderu, utworu, pozycji i prędkości (1–2×), także w tle.
+- Dwukierunkowa synchronizacja e-booka i audiobooka za pomocą lokalnego Whispera, bez transkrybowania całego audiobooka.
+- Czytanie na głos (TTS): system Android, Piper, Supertonic 3 i Reverb (CPU INT8 lub GPU Vulkan INT4). W Reverb można używać własnego głosu z próbki WAV.
+- Benchmark szybkości i zużycia energii TTS oraz liczby wątków CPU.
+- Polski i angielski interfejs. Silniki i modele mowy oraz synchronizacja są obecnie skonfigurowane głównie do języka polskiego.
+
+## 1. Instalacja i pierwsze uruchomienie
+
+Pobierz podpisany plik eBookAudioReader-release.apk z najnowszego Release i zainstaluj go. Android może poprosić o zezwolenie na instalację z danego źródła. Aktualizacja z poprzedniej wersji Release zachowuje dane, jeśli podpis aplikacji jest ten sam.
+
+Jeżeli nie otwarto jeszcze książki, czytnik wyświetla tę instrukcję. Dotknij środka ekranu, aby pokazać pasek, i wybierz ikonę folderu. Wskaż lokalny plik książki. Aplikacja zapamięta ostatnią książkę i pozycję.
+
+## 2. Czytanie i gesty
+
+- Dolne 20% ekranu: następna strona. Górne 20%: poprzednia.
+- Przesuwanie pionowe: płynne przewijanie tekstu.
+- Środek ekranu: pokaż lub ukryj pasek i paski systemowe.
+- Szczypanie dwoma palcami: zmniejsz lub zwiększ czcionkę. Zmiana rozstawu o szerokość ekranu odpowiada zmianie rozmiaru o 25%.
+- Numer strony (po lewej) lub procent (po prawej): skok do strony lub pozycji procentowej.
+- Lupka: wyszukiwanie tekstu. Ikona palety: zmiana profilu (długie przytrzymanie otwiera ustawienia).
+- Koło zębate: ustawienia TTS, Czytanie i Audiobook.
+
+W ustawieniach Czytanie wybierz krój i rozmiar czcionki, kolory, odstępy liter i słów, interlinię, dodatkowy odstęp akapitów, marginesy, justowanie i geometrię wycięcia aparatu. Zapisz profil. Zmiana wyglądu nie zmienia zapisanych offsetów książki ani kalibracji.
+
+## 3. Czytanie na głos (TTS)
+
+W ustawieniach TTS wybierz silnik. Systemowy TTS korzysta z głosów zainstalowanych w Androidzie. W pozostałych silnikach pobierz model lub wskaż jego pliki. Dostępne są głosy i ustawienia tempa, a w silnikach CPU także liczba wątków.
+
+Przycisk książki z symbolem Play tuż za numerem strony rozpoczyna czytanie od bieżącego miejsca; ponowne dotknięcie zatrzymuje. Przytrzymaj go, aby otworzyć menu TTS, w tym czytanie własnego wpisanego lub wklejonego tekstu.
+
+Reverb oferuje CPU INT8 oraz Vulkan INT4 (wymaga kompatybilnego GPU i sterownika Vulkan). Wybierz model i dekoder odpowiednie dla wariantu. Własny głos: zainstaluj enkoder, wskaż czystą próbkę WAV (3–20 s), podaj dokładną transkrypcję i nazwę, a następnie utwórz głos lokalnie. Używaj głosów, do których masz zgodę. Enkoder własnego głosu działa na CPU. Wagi Reverb są przeznaczone do użytku niekomercyjnego (CC BY-NC 4.0).
+
+Benchmark modelu mierzy szybkość syntezy i energię telefonu bez odtwarzania dźwięku. Odłącz ładowarkę i zachowaj stałą jasność ekranu. Benchmark wątków porównuje konfiguracje CPU; nie dotyczy Vulkan.
+
+## 4. Audiobook i synchronizacja
+
+Otwórz e-book, wybierz ikonę słuchawek lub zakładkę Audiobook, a następnie wskaż folder z nagraniami tej samej książki. Pliki z podfolderów są sortowane naturalnie. Możesz wybrać rozdział, przewijać nagranie i zmieniać prędkość. Prawy przycisk Play/Pauza steruje audiobookiem niezależnie od TTS. Oba źródła nie grają równocześnie.
+
+Aby włączyć synchronizację, wskaż lokalny wielojęzyczny model Whisper GGML (.bin), np. ggml-small-q8_0.bin. Model ładuje się w tle i pozostaje w RAM, dopóki proces aplikacji działa.
+
+W menu audiobooka uruchom Kalibrację (⅓ i ⅔). Program rozpoznaje krótkie próbki, dopasowuje je do książki i zapisuje punkty kalibracji. Potem wybierz:
+- Czytanie → słuchanie: odnajdź w nagraniu bieżący fragment e-booka.
+- Słuchanie → czytanie: znajdź tekst odpowiadający aktualnemu miejscu audio.
+
+Dopasowanie jest potwierdzane rozpoznanymi słowami. Po synchronizacji audiobook pozostaje w pauzie. Zgodność wydań książki i audiobooka ma znaczenie; nie każde nagranie daje jednoznaczne dopasowanie.
+
+## 5. Język i pomoc
+
+W ustawieniach wybierz Polski lub English. Instrukcję można ponownie otworzyć z ustawień lub menu pod długim przytrzymaniem numeru strony/procentu. Nie usuwa to otwartej książki.
+
+[Postaw mi kawę](https://buycoffee.to/malcerz)

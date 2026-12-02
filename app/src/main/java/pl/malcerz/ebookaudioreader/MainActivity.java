@@ -64,17 +64,7 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
     private boolean controlsVisible;
     private int active;
     private boolean simulate, loading;
-    private static final String DEMO=repeatDemo("To jest przykładowy tekst, który powinien opływać wycięcie aparatu w ekranie. "
-        +"Po lewej i po prawej stronie otworu pozostają niezależne fragmenty tego samego wiersza. "
-        +"Kolejne wiersze wykorzystują całą dostępną szerokość. Zażółć gęślą jaźń.\n\n"
-        +"Dotknij dolnych 20% ekranu, aby przejść dalej, lub górnych 20%, aby wrócić. Przesuń palcem pionowo, aby przewinąć tekst. Dotknij środka, aby pokazać lub schować pasek menu. "
-        +"Przytrzymaj słowo, aby zobaczyć jego pozycję w tekście.\n\n");
-    private static String repeatDemo(String sample) {
-        StringBuilder b = new StringBuilder(sample.length()*35);
-        for (int i=0; i<35; i++) b.append(sample);
-        return b.toString();
-    }
-
+    private boolean showingGuide;
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         DynamicColors.applyToActivityIfAvailable(this);
@@ -123,11 +113,10 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
         setContentView(root);
         reader.setProfile(Profile.load(prefs,active));
         reader.setSimulate(simulate);
-        reader.setBook(DEMO,0);
-        applyScreenMode();
         File file=new File(getFilesDir(),"book.txt");
-        if(file.exists()) loadSaved(file);
-        else {reader.setBook(DEMO,prefs.getInt("offset",0));setAudioBook("demo");}
+        if(file.exists()) {reader.setBook("",0);loadSaved(file);}
+        else {showingGuide=true;controlsVisible=true;reader.setBook(UserGuide.load(this),0);setAudioBook("guide");}
+        applyScreenMode();
         audioBound=bindService(new Intent(this,AudiobookService.class),audioConnection,BIND_AUTO_CREATE);
     }
     private void selectable(View v){
@@ -157,7 +146,7 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
     }
     private void updateProgress(){
         if(progressLabel==null||pageLabel==null||reader==null)return;
-        String value=String.format(new Locale("pl"),"%.1f%%",reader.progressPercent());
+        String value=String.format(UiLanguage.locale(),"%.1f%%",reader.progressPercent());
         String page=reader.pageLabel();
         pageLabel.setText(page);pageLabel.setContentDescription("Strona "+page);
         progressLabel.setText(value);progressLabel.setContentDescription("Postęp "+value);
@@ -212,7 +201,7 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
         if(reader==null)return;
         if(!loading&&ReaderTts.isBook(this,audioBookKey)&&ReaderTts.busy(this)){
             int a=ReaderTts.wordStart(this),b=ReaderTts.wordEnd(this);
-            if(a>=0&&b>a&&a!=spokenOffset){spokenOffset=a;reader.showSpeech(a,b);prefs.edit().putInt("offset",a).apply();}
+            if(a>=0&&b>a&&a!=spokenOffset){spokenOffset=a;reader.showSpeech(a,b);if(!showingGuide)prefs.edit().putInt("offset",a).apply();}
         }
         String error=ReaderTts.error(this);
         if(error!=null&&(settingsPanel==null||settingsTab!=0)){ReaderTts.clearError(this);new MaterialAlertDialogBuilder(this).setTitle("Czytanie na głos").setMessage(error).setPositiveButton("OK",null).show();}
@@ -302,7 +291,7 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
             play.setText(audio.playing()?"Pauza":"Play");play.setEnabled(!list.isEmpty());tracks.setEnabled(!list.isEmpty());calibrate.setEnabled(!list.isEmpty());toAudio.setEnabled(!list.isEmpty());toText.setEnabled(!list.isEmpty());
             prev.setEnabled(audio.index()>0);next.setEnabled(audio.index()+1<list.size());
             if(!seeking[0]){long total=audio.duration();seek.setEnabled(total>0);seek.setProgress(total>0?(int)(1000*audio.position()/total):0);time.setText(audioTime(audio.position())+" / "+audioTime(total));}
-            speedLabel.setText(String.format(new Locale("pl"),"Prędkość odtwarzania: %.2f× (1–2×)",audio.speed()));
+            speedLabel.setText(String.format(UiLanguage.locale(),"Prędkość odtwarzania: %.2f× (1–2×)",audio.speed()));
         };
         return scroll;
     }
@@ -383,6 +372,20 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
         ImageButton back=new ImageButton(this);back.setImageResource(android.R.drawable.ic_menu_revert);back.setContentDescription("Wróć do książki");selectable(back);back.setOnClickListener(v->closeSettings());
         header.addView(back,new LinearLayout.LayoutParams(Math.round(reader.dp(48)),Math.round(reader.dp(48))));
         TextView title=new TextView(this);title.setText("Ustawienia");title.setTextSize(23);header.addView(title);
+        Spinner language=new Spinner(this);
+        ArrayAdapter<String> languages=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,new String[]{"Polski","English"});
+        languages.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        language.setAdapter(languages);language.setSelection(UiLanguage.english()?1:0,false);
+        language.setContentDescription(UiLanguage.tr("Język interfejsu","Interface language"));
+        header.addView(language,new LinearLayout.LayoutParams(-2,-2));
+        language.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
+            public void onItemSelected(AdapterView<?> parent,View view,int pos,long id){
+                if((pos==1)==UiLanguage.english())return;
+                UiLanguage.select(MainActivity.this,pos==1);
+                recreate();
+            }
+            public void onNothingSelected(AdapterView<?> p){}
+        });
         settingsPanel.addView(header);
         com.google.android.material.tabs.TabLayout tabs=new com.google.android.material.tabs.TabLayout(this);
         for(String name:new String[]{"TTS","Czytanie","Audiobook"})tabs.addTab(tabs.newTab().setText(name));
@@ -391,6 +394,8 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
         TextView coffee=new TextView(this);coffee.setText("☕  Postaw mi kawę");coffee.setGravity(android.view.Gravity.CENTER);coffee.setTextSize(14);
         coffee.setTextColor(MaterialColors.getColor(this,androidx.appcompat.R.attr.colorPrimary,0xff6650a4));
         selectable(coffee);coffee.setOnClickListener(v->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://buycoffee.to/malcerz")));}catch(Exception e){Toast.makeText(this,"Brak przeglądarki",Toast.LENGTH_SHORT).show();}});
+        TextView help=new TextView(this);help.setText(UiLanguage.tr("Instrukcja obsługi","User guide"));help.setGravity(android.view.Gravity.CENTER);selectable(help);help.setOnClickListener(v->showGuide());
+        settingsPanel.addView(help,new LinearLayout.LayoutParams(-1,Math.round(reader.dp(40))));
         settingsPanel.addView(coffee,new LinearLayout.LayoutParams(-1,Math.round(reader.dp(48))));
         root.addView(settingsPanel,new LinearLayout.LayoutParams(-1,0,1));
         reader.setVisibility(View.GONE);toolbar.setVisibility(View.GONE);
@@ -624,7 +629,7 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
         if(controlsVisible) { controlsVisible=false; applyScreenMode(); }
         else super.onBackPressed();
     }
-    @Override public void position(int offset) { prefs.edit().putInt("offset",offset).apply(); updateProgress(); }
+    @Override public void position(int offset) { if(!showingGuide)prefs.edit().putInt("offset",offset).apply(); updateProgress(); }
     @Override public void word(String word,int start,int end) {
         Toast.makeText(this,word+" ["+start+"–"+end+")",Toast.LENGTH_SHORT).show();
     }
@@ -636,7 +641,7 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
                 String s=decode(Files.readAllBytes(file.toPath()));
                 java.util.List<BookPages.Mark> marks=BookPages.load(new File(getFilesDir(),"book.pages"),s);
                 String key=audioKey(s);
-                runOnUiThread(() -> { if(!isDestroyed()){ reader.setBook(s,pos,marks); setAudioBook(key); loading=false; updateProgress(); } });
+                runOnUiThread(() -> { if(!isDestroyed()){ showingGuide=false; reader.setBook(s,pos,marks); setAudioBook(key); loading=false; updateProgress(); } });
             } catch(Exception e) { error(e); }
         });
     }
@@ -669,20 +674,21 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
         intent.setType("*/*");
         startActivityForResult(intent,OPEN);
     }
+    private void showGuide(){
+        TextView text=new TextView(this);text.setText(UserGuide.load(this));text.setTextSize(16);int pad=Math.round(reader.dp(16));text.setPadding(pad,pad,pad,pad);
+        ScrollView scroll=new ScrollView(this);scroll.addView(text);
+        new MaterialAlertDialogBuilder(this).setTitle(UiLanguage.tr("Instrukcja obsługi","User guide")).setView(scroll).setPositiveButton("Zamknij",null).show();
+    }
     private void moreMenu() {
         if(loading) return;
         String[] items={simulate?"Wyłącz symulację aparatu":"Włącz symulację aparatu",
-                "Wróć do tekstu testowego","Pozycja: "+reader.getAnchor()+" / "+reader.length(),
+                "Instrukcja obsługi","Pozycja: "+reader.getAnchor()+" / "+reader.length(),
                 "Pełny ekran"};
         new MaterialAlertDialogBuilder(this).setTitle("eBookAudioReader "+BuildConfig.VERSION_NAME).setItems(items,(d,i)-> {
             switch(i) {
                 case 0 -> { simulate=!simulate; prefs.edit().putBoolean("simulate",simulate).apply();
                     reader.setSimulate(simulate); }
-                case 1 -> new MaterialAlertDialogBuilder(this).setMessage("Zastąpić aktualny tekst przykładem?")
-                    .setNegativeButton("Anuluj",null).setPositiveButton("Tak",(a,b)->{
-                        new File(getFilesDir(),"book.txt").delete(); new File(getFilesDir(),"book.pages").delete(); searchOffset=-1; lastSearch=""; reader.setBook(DEMO,0); setAudioBook("demo"); position(0);
-                        controlsVisible=false; applyScreenMode();
-                    }).show();
+                case 1 -> showGuide();
                 case 3 -> { controlsVisible=false; applyScreenMode(); }
                 default -> {}
             }
@@ -725,7 +731,7 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
                     java.nio.file.StandardCopyOption.REPLACE_EXISTING);
                 Files.move(pageTmp.toPath(),new File(getFilesDir(),"book.pages").toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
                 runOnUiThread(() -> { if(!isDestroyed()) {
-                    searchOffset=-1; lastSearch=""; reader.setBook(s,0,book.marks()); setAudioBook(key); position(0); loading=false; controlsVisible=false; applyScreenMode();
+                    searchOffset=-1; lastSearch=""; showingGuide=false;reader.setBook(s,0,book.marks()); setAudioBook(key); position(0); loading=false; controlsVisible=false; applyScreenMode();
                 }});
             } catch(Exception e) { tmp.delete(); error(e); }
             finally { source.delete(); }
@@ -805,6 +811,16 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
             colors.addView(button,new LinearLayout.LayoutParams(0,(int)reader.dp(42),1));
         }
         panel.addView(colors);
+        TextView familyLabel=new TextView(this);familyLabel.setText(UiLanguage.tr("Krój czcionki","Font family"));panel.addView(familyLabel);
+        Spinner family=new Spinner(this);
+        ArrayAdapter<String> families=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,ReaderFonts.labels());
+        families.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        family.setAdapter(families);family.setSelection(ReaderFonts.index(p.font),false);panel.addView(family);
+        TextView fontSample=new TextView(this);fontSample.setText("Aa Bb Cc — Zażółć gęślą jaźń");fontSample.setTextSize(p.size);fontSample.setTypeface(ReaderFonts.face(p.font));panel.addView(fontSample);
+        family.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
+            public void onItemSelected(AdapterView<?> parent,View view,int pos,long id){p.font=ReaderFonts.IDS[pos];fontSample.setTypeface(ReaderFonts.face(p.font));}
+            public void onNothingSelected(AdapterView<?> parent){}
+        });
         graySlider(panel,p);
         slider(panel,"Wielkość fontu (sp)",p.size,12,40,.25f,v->p.size=v);
         slider(panel,"Odstęp słów (dp)",p.words,-2,12,.5f,v->p.words=v);

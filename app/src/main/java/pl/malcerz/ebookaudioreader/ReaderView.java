@@ -207,7 +207,7 @@ final class ReaderView extends View {
         }
         jumpTo(target);
     }
-    void setProfile(Profile p) { profile = p; history.clear(); changed(); resetPageIndex(); }
+    void setProfile(Profile p) { profile = p; paint.setTypeface(ReaderFonts.face(p.font)); history.clear(); changed(); resetPageIndex(); }
     void setSimulate(boolean value) { simulate = value; history.clear(); changed(); resetPageIndex(); }
     private void changed() { dragging=false; strips.clear(); dirty = true; invalidate(); }
 
