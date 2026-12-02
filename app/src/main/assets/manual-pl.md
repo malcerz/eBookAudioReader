@@ -20,7 +20,7 @@ Czytaj e-booki, słuchaj audiobooków i przełączaj się między tekstem a nagr
 
 Pobierz podpisany plik eBookAudioReader-release.apk z najnowszego Release i zainstaluj go. Android może poprosić o zezwolenie na instalację z danego źródła. Aktualizacja z poprzedniej wersji Release zachowuje dane, jeśli podpis aplikacji jest ten sam.
 
-Jeżeli nie otwarto jeszcze książki, czytnik wyświetla tę instrukcję. Dotknij środka ekranu, aby pokazać pasek, i wybierz ikonę folderu. Wskaż lokalny plik książki. Aplikacja zapamięta ostatnią książkę i pozycję.
+Jeżeli nie otwarto jeszcze książki, czytnik wyświetla tę instrukcję. Wybierz ikonę folderu na pasku. Jeżeli pasek jest ukryty, dotknij środka ekranu. Wskaż lokalny plik książki. Aplikacja zapamięta ostatnią książkę i pozycję.
 
 ## 2. Czytanie i gesty
 

@@ -20,7 +20,7 @@ Read e-books, listen to audiobooks and switch between the text and recording of 
 
 Download the signed eBookAudioReader-release.apk from the latest Release and install it. Android may ask permission to install from that source. Updating from an earlier Release preserves data when the app signature is the same.
 
-If no book has been opened, the reader displays this guide. Tap the center of the screen to show the toolbar and select the folder icon. Choose a local book file. The app remembers the last book and position.
+If no book has been opened, the reader displays this guide. Select the folder icon on the toolbar. If the toolbar is hidden, tap the center of the screen. Choose a local book file. The app remembers the last book and position.
 
 ## 2. Reading and gestures
 

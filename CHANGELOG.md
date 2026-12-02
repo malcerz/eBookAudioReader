@@ -72,3 +72,6 @@ Ustawienia TTS / Czytanie / Audiobook, wspólne kontrolki, link Postaw mi kawę.
 
 ## 1.0.1
 Naprawa loadera Reverb Vulkan (Android: błędna nazwa z VERNEED). Biblioteka dostawcy libexecutorch.so ma SONAME libexecutorch_jni.so; pakujemy jej niezmodyfikowane bajty pod nazwą SONAME i ładujemy w osobnym procesie. Bez patchelf. Zachowano oryginalny backend Vulkan i CPU. CI sprawdza SHA-256/identyczność obu bibliotek z przypiętym Reverb oraz zgodność SONAME, DT_NEEDED i wersjonowanych zależności w gotowym APK. Weryfikacja statyczna nie zastępuje testu dlopen i syntezy na Androidzie. Do lokalnej kompilacji nie potrzeba patchelf.
+
+## 1.0.2
+Instrukcja użytkownika PL/EN na GitHub i w aplikacji (te same źródła Markdown, sprawdzane przez CI), ekran startowy bez książki, ponowne otwieranie pomocy bez usuwania książki. Wybór 7 rodzin fontów Androida per profil. Język interfejsu PL/EN niezależny od modeli mowy. Przetłumaczono menu, ustawienia, benchmark i synchronizację. Surowe logi i niektóre komunikaty backendów mogą pozostać w języku źródłowym.

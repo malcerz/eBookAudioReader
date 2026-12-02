@@ -40,6 +40,7 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
     private LinearLayout settingsPanel;
     private FrameLayout settingsBody;
     private int settingsTab=1;
+    private int restoreSettings=-1;
     private androidx.compose.ui.platform.ComposeView ttsSettingsView;
     private final java.util.List<ImageView> toolbarImages=new java.util.ArrayList<>();
     private int barColor,barInk,groupColor,ttsColor,ttsInk;
@@ -57,6 +58,7 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
             audio=((AudiobookService.LocalBinder)binder).service();
             if(audioBookKey!=null)audio.selectBook(audioBookKey);
             audio.setListener(MainActivity.this::updateAudioUi);
+            if(settingsPanel!=null&&settingsTab==2)selectSettingsTab(2);
         }
         public void onServiceDisconnected(android.content.ComponentName name){audio=null;updateAudioUi();}
     };
@@ -68,6 +70,7 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
     private boolean showingGuide;
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        restoreSettings=state==null?-1:state.getInt("settingsTab",-1);
         DynamicColors.applyToActivityIfAvailable(this);
         prefs=getSharedPreferences("reader",MODE_PRIVATE);
         active=Math.max(0,Math.min(2,prefs.getInt("active",0)));
@@ -119,6 +122,7 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
         else {showingGuide=true;controlsVisible=true;reader.setBook(UserGuide.load(this),0);setAudioBook("guide");}
         applyScreenMode();
         audioBound=bindService(new Intent(this,AudiobookService.class),audioConnection,BIND_AUTO_CREATE);
+        if(!loading)restoreSettingsIfNeeded();
     }
     private void selectable(View v){
         android.util.TypedValue value=new android.util.TypedValue();
@@ -364,6 +368,7 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
     @Override public void fontSizeChanged(float size){
         Profile p=Profile.load(prefs,active);p.size=size;p.save(prefs,active);updateProgress();
     }
+    private void restoreSettingsIfNeeded(){if(restoreSettings>=0){int tab=restoreSettings;restoreSettings=-1;root.post(()->{if(!isDestroyed())openSettings(tab);});}}
     private void openSettings(int tab){
         if(loading||syncStop!=null)return;
         if(settingsPanel!=null){selectSettingsTab(tab);return;}
@@ -372,7 +377,7 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
         LinearLayout header=new LinearLayout(this);header.setGravity(android.view.Gravity.CENTER_VERTICAL);
         ImageButton back=new ImageButton(this);back.setImageResource(android.R.drawable.ic_menu_revert);back.setContentDescription(tr("Wróć do książki","Back to book"));selectable(back);back.setOnClickListener(v->closeSettings());
         header.addView(back,new LinearLayout.LayoutParams(Math.round(reader.dp(48)),Math.round(reader.dp(48))));
-        TextView title=new TextView(this);title.setText(tr("Ustawienia","Settings"));title.setTextSize(23);header.addView(title);
+        TextView title=new TextView(this);title.setText(tr("Ustawienia","Settings"));title.setTextSize(23);header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
         Spinner language=new Spinner(this);
         ArrayAdapter<String> languages=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,new String[]{"Polski","English"});
         languages.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
@@ -382,6 +387,7 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
         language.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
             public void onItemSelected(AdapterView<?> parent,View view,int pos,long id){
                 if((pos==1)==UiLanguage.english())return;
+                if(showingGuide)ReaderTts.stop(MainActivity.this);
                 UiLanguage.select(MainActivity.this,pos==1);
                 recreate();
             }
@@ -621,6 +627,7 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
     }
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putBoolean("controlsVisible",controlsVisible);
+        state.putInt("settingsTab",settingsPanel==null?-1:settingsTab);
         super.onSaveInstanceState(state);
     }
     @Override protected void onResume(){super.onResume();WhisperJobs.preload(this);ttsUi.removeCallbacks(ttsTick);ttsUi.post(ttsTick);}
@@ -642,7 +649,7 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
                 String s=decode(Files.readAllBytes(file.toPath()));
                 java.util.List<BookPages.Mark> marks=BookPages.load(new File(getFilesDir(),"book.pages"),s);
                 String key=audioKey(s);
-                runOnUiThread(() -> { if(!isDestroyed()){ showingGuide=false; reader.setBook(s,pos,marks); setAudioBook(key); loading=false; updateProgress(); } });
+                runOnUiThread(() -> { if(!isDestroyed()){ showingGuide=false; reader.setBook(s,pos,marks); setAudioBook(key); loading=false; updateProgress(); restoreSettingsIfNeeded(); } });
             } catch(Exception e) { error(e); }
         });
     }
@@ -817,7 +824,7 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
         ArrayAdapter<String> families=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,ReaderFonts.labels());
         families.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         family.setAdapter(families);family.setSelection(ReaderFonts.index(p.font),false);panel.addView(family);
-        TextView fontSample=new TextView(this);fontSample.setText("Aa Bb Cc — Zażółć gęślą jaźń");fontSample.setTextSize(p.size);fontSample.setTypeface(ReaderFonts.face(p.font));panel.addView(fontSample);
+        TextView fontSample=new TextView(this);fontSample.setText(tr("Aa Bb Cc — Zażółć gęślą jaźń","Aa Bb Cc — The quick brown fox"));fontSample.setTextSize(p.size);fontSample.setTypeface(ReaderFonts.face(p.font));panel.addView(fontSample);
         family.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
             public void onItemSelected(AdapterView<?> parent,View view,int pos,long id){p.font=ReaderFonts.IDS[pos];fontSample.setTypeface(ReaderFonts.face(p.font));}
             public void onNothingSelected(AdapterView<?> parent){}
