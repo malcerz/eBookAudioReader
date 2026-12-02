@@ -52,14 +52,14 @@ android {
         minSdk 29
         targetSdk 35
         versionCode (System.getenv('GITHUB_RUN_NUMBER') ? 1000 + Integer.parseInt(System.getenv('GITHUB_RUN_NUMBER')) : 4)
-        versionName '1.0'
+        versionName '1.0.1'
         buildConfigField 'String', 'ET_VERSION', '"1.5.1"'
         buildConfigField 'String', 'BUILD_COMMIT', '"' + (System.getenv('GITHUB_SHA') ?: 'local').take(7) + '"'
     }
     buildTypes { release { minifyEnabled false } }
     buildFeatures { compose true; buildConfig true }
     sourceSets { main { jniLibs.srcDir 'build/generated/reverb-vulkan' } }
-    packaging { jniLibs { useLegacyPackaging true; pickFirsts += ['**/libc++_shared.so','**/libfbjni.so'] } }
+    packaging { jniLibs { useLegacyPackaging true; pickFirsts += ['**/libc++_shared.so','**/libfbjni.so']; keepDebugSymbols += ['**/libexecutorch_jni.so','**/libvulkan_executorch_backend.so'] } }
     compileOptions {
         coreLibraryDesugaringEnabled true
         sourceCompatibility JavaVersion.VERSION_17

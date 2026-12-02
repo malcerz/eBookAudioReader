@@ -8,7 +8,7 @@ object ReverbNative {
         System.loadLibrary("fbjni")
         System.loadLibrary("reverb_preloader")
         nativePreloadGlobal(dir)
-        System.loadLibrary("executorch_vulkan_runtime")
+        System.loadLibrary("executorch_jni")
         System.loadLibrary("reverb_jni")
         nativeInitBackends(dir)
         initialized=true

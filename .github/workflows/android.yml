@@ -49,8 +49,6 @@ jobs:
         run: sdkmanager "platforms;android-36" "platforms;android-35" "build-tools;35.0.0" "ndk;25.2.9519653" "ndk;28.2.13676358" "cmake;3.22.1"
       - name: Build isolated Vulkan runtime
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y patchelf
           bash scripts/build-reverb-vulkan.sh
       - name: Test and build Release
         run: gradle --no-daemon :app:testReleaseUnitTest :app:assembleRelease
@@ -62,11 +60,12 @@ jobs:
           grep -Fx 'lib/arm64-v8a/libexecutorch.so' /tmp/ebook-libs.txt
           grep -Fx 'lib/arm64-v8a/libsherpa-onnx-jni.so' /tmp/ebook-libs.txt
           grep -Fx 'lib/arm64-v8a/libonnxruntime.so' /tmp/ebook-libs.txt
-          for lib in libexecutorch_vulkan_runtime.so libreverb_jni.so libreverb_preloader.so libvulkan_executorch_backend.so; do
+          for lib in libexecutorch_jni.so libreverb_jni.so libreverb_preloader.so libvulkan_executorch_backend.so; do
             grep -Fx "lib/arm64-v8a/$lib" /tmp/ebook-libs.txt
           done
           if grep -Ei 'libQnn|libqnn' /tmp/ebook-libs.txt; then exit 1; fi
           apk=app/build/outputs/apk/release/app-release-unsigned.apk
+          python3 scripts/verify-vulkan-elf.py "$apk" vendor/reverb/app/src/main/jniLibs/arm64-v8a
           unzip -p "$apk" lib/arm64-v8a/libsherpa-onnx-jni.so > /tmp/libsherpa-onnx-jni.so
           readelf -d /tmp/libsherpa-onnx-jni.so
           if readelf -d /tmp/libsherpa-onnx-jni.so | grep -E 'NEEDED.*libonnxruntime\.so'; then
@@ -125,9 +124,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="v1.0-build-${GITHUB_RUN_NUMBER}"
+          tag="v1.0.1-build-${GITHUB_RUN_NUMBER}"
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" eBookAudioReader-release.apk --clobber
           else
-            gh release create "$tag" eBookAudioReader-release.apk --target "$GITHUB_SHA" --title "eBookAudioReader 1.0 – build ${GITHUB_RUN_NUMBER}" --notes "Podpisany APK Release. Trzy zakładki ustawień, gest szczypania, ikona aplikacji, Reverb CPU i GPU Vulkan. TTS CPU (system, Piper, Supertonic 3, Reverb INT8), czytanie e-booka i własnego tekstu. Kalibracja w 1/3 i 2/3 audiobooka oraz rezydentny model Whisper. ARM64. EPUB/MOBI/TXT. Commit: $GITHUB_SHA"
+            gh release create "$tag" eBookAudioReader-release.apk --target "$GITHUB_SHA" --title "eBookAudioReader 1.0.1 – build ${GITHUB_RUN_NUMBER}" --notes "Podpisany APK Release. Poprawka ładowania ELF Vulkan: oryginalny runtime bez patchelf i kontrola SONAME/NEEDED/VERNEED. Trzy zakładki ustawień, gest szczypania, ikona aplikacji, Reverb CPU i GPU Vulkan. TTS CPU (system, Piper, Supertonic 3, Reverb INT8), czytanie e-booka i własnego tekstu. Kalibracja w 1/3 i 2/3 audiobooka oraz rezydentny model Whisper. ARM64. EPUB/MOBI/TXT. Commit: $GITHUB_SHA"
           fi
