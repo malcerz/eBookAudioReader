@@ -1,4 +1,5 @@
 package pl.malcerz.ebookaudioreader;
+import static pl.malcerz.ebookaudioreader.UiLanguage.tr;
 
 import android.content.Context;
 import android.graphics.Canvas;
@@ -92,7 +93,7 @@ final class ReaderView extends View {
             }
             @Override public void onLongPress(MotionEvent e) { selectWord(e.getX(), e.getY()); }
         });
-        setContentDescription("Czytnik. Górne i dolne 20 procent ekranu zmienia stronę, środek przełącza pełny ekran i dolne menu. Przesuń pionowo, aby przewinąć.");
+        setContentDescription(tr("Czytnik. Górne i dolne 20 procent ekranu zmienia stronę, środek przełącza pełny ekran i dolne menu. Przesuń pionowo, aby przewinąć.","Reader. Tap the top or bottom 20 percent to change page, tap the center to toggle full screen and toolbar. Swipe vertically to scroll."));
     }
 
     float dp(float v) { return v * getResources().getDisplayMetrics().density; }
@@ -124,7 +125,7 @@ final class ReaderView extends View {
         return i<0?"…":Integer.toString(i+1)+(indexComplete?"/"+screenStarts.size():"/…");
     }
     String pageHint(){
-        return hasPublisherPages()?"Numer strony wydawcy":"Strony ekranowe: "+(indexComplete?Integer.toString(screenStarts.size()):"obliczanie…");
+        return hasPublisherPages()?tr("Numer strony wydawcy","Publisher page number"):tr("Strony ekranowe: ","Screen pages: ")+(indexComplete?Integer.toString(screenStarts.size()):tr("obliczanie…","calculating…"));
     }
     boolean jumpPage(String label){
         int target=-1;

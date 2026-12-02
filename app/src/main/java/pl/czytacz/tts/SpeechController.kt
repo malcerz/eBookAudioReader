@@ -1,4 +1,5 @@
 package pl.czytacz.tts
+import pl.malcerz.ebookaudioreader.UiLanguage.tr
 
 import android.content.Context
 import android.content.Intent
@@ -143,9 +144,9 @@ class SpeechController(private val context: Context, private val models: ModelMa
     fun resumePosition(bookId: String): BookPos? = lastPos?.takeIf { lastBookId == bookId }
 
     fun start(b: Book, from: BookPos, bookId: String? = null) {
-        if (_bench.value.running) { _state.value = State(error = "Trwa benchmark TTS", bookId = bookId); return }
+        if (_bench.value.running) { _state.value = State(error = tr("Trwa benchmark TTS","TTS benchmark is running"), bookId = bookId); return }
         if ((context as? pl.czytacz.CzytaczApp)?.voices?.status?.value?.busy == true) {
-            _state.value = State(error = "Poczekaj na zakończenie tworzenia głosu", bookId = bookId)
+            _state.value = State(error = tr("Poczekaj na zakończenie tworzenia głosu","Voice creation is in progress"), bookId = bookId)
             return
         }
         val previous = startJob
@@ -189,7 +190,7 @@ class SpeechController(private val context: Context, private val models: ModelMa
                 e.pitch = settings.pitch
                 ContextCompat.startForegroundService(context, Intent(context, ReadingService::class.java))
                 if (audioManager.requestAudioFocus(focusRequest) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
-                    error("Nie uzyskano dostępu do dźwięku")
+                    error(tr("Nie uzyskano dostępu do dźwięku","Could not obtain audio access"))
                 hasFocus = true
                 _state.value = _state.value.copy(loading = false, engineLabel = e.label)
                 beginChapter(position.chapter, position.offset)
@@ -270,7 +271,7 @@ class SpeechController(private val context: Context, private val models: ModelMa
                 val variants = if(sweep) listOf(1,2,3,4,6,8) else listOf(s.threads())
                 for((idx,threads) in variants.withIndex()){
                     ensureActive()
-                    _bench.value = _bench.value.copy(label = "Konfiguracja ${idx+1}/${variants.size} · wątki: ${if(threads==0) "auto" else threads}")
+                    _bench.value = _bench.value.copy(label = tr("Konfiguracja ","Configuration ")+"${idx+1}/${variants.size} · "+tr("wątki: ","threads: ")+"${if(threads==0) "auto" else threads}")
                     val e=createEngine(s.withThreads(threads)) as NeuralEngine
                     try{
                         initialization.withLock { withContext(NonCancellable) { e.init() } }

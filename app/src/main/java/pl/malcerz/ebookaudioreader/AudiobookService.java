@@ -1,4 +1,5 @@
 package pl.malcerz.ebookaudioreader;
+import static pl.malcerz.ebookaudioreader.UiLanguage.tr;
 
 import android.app.*;
 import android.content.*;
@@ -92,7 +93,7 @@ public final class AudiobookService extends Service {
         scan(uri,"",true);
     }
     private void scan(Uri tree,String oldTrack,boolean reset){
-        int token=++serial;scanning=true;status="Odczyt folderu…";notifyListener();
+        int token=++serial;scanning=true;status=tr("Odczyt folderu…","Reading folder…");notifyListener();
         scanner.execute(()->{
             try{
                 List<Track> list=scanTracks(this,tree);
@@ -101,11 +102,11 @@ public final class AudiobookService extends Service {
                     scanning=false;tracks=list;
                     if(!oldTrack.isEmpty()){boolean found=false;for(int k=0;k<list.size();k++)if(list.get(k).uri().toString().equals(oldTrack)){index=k;found=true;break;}if(!found){index=0;position=0;}}
                     index=Math.max(0,Math.min(index,Math.max(0,list.size()-1)));
-                    status=list.isEmpty()?"Brak obsługiwanych plików audio.":"";
+                    status=list.isEmpty()?tr("Brak obsługiwanych plików audio.","No supported audio files."):"";
                     if(reset||list.isEmpty())position=0;
                     save();notifyListener();
                 });
-            }catch(Exception e){ui.post(()->{if(token==serial){scanning=false;status="Nie można odczytać folderu: "+e.getMessage();notifyListener();}});}
+            }catch(Exception e){ui.post(()->{if(token==serial){scanning=false;status=tr("Nie można odczytać folderu: ","Cannot read folder: ")+e.getMessage();notifyListener();}});}
         });
     }
     static List<Track> scanTracks(Context context,Uri tree)throws IOException{
@@ -118,7 +119,7 @@ public final class AudiobookService extends Service {
         Uri children=DocumentsContract.buildChildDocumentsUriUsingTree(tree,id);
         String[] columns={DocumentsContract.Document.COLUMN_DOCUMENT_ID,DocumentsContract.Document.COLUMN_DISPLAY_NAME,DocumentsContract.Document.COLUMN_MIME_TYPE};
         try(Cursor c=context.getContentResolver().query(children,columns,null,null,null)){
-            if(c==null)throw new IOException("Brak dostępu");
+            if(c==null)throw new IOException(tr("Brak dostępu","Access denied"));
             while(c.moveToNext()&&out.size()<10000){
                 String child=c.getString(0),name=c.getString(1),mime=c.getString(2);
                 if(name==null)name=child;
@@ -136,9 +137,9 @@ public final class AudiobookService extends Service {
         try{
             startService(new Intent(this,AudiobookService.class));
             startForeground(NOTICE,notification());foreground=true;
-            if(manager.requestAudioFocus(focus)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){status="Brak dostępu do odtwarzania dźwięku";pause();return;}
+            if(manager.requestAudioFocus(focus)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){status=tr("Brak dostępu do odtwarzania dźwięku","Audio playback access denied");pause();return;}
             if(ready)startPrepared();else if(!preparing)prepare();
-        }catch(Exception e){failure("Nie można rozpocząć odtwarzania",e);}
+        }catch(Exception e){failure(tr("Nie można rozpocząć odtwarzania","Cannot start playback"),e);}
         notifyListener();
     }
     private void prepare(){
@@ -166,16 +167,16 @@ public final class AudiobookService extends Service {
                 if(index+1<tracks.size()){index++;position=0;savePosition();prepare();refreshNotification();}
                 else {position=Math.max(0,mp.getDuration());completed=true;pause();}
             });
-            m.setOnErrorListener((mp,what,extra)->{if(player==mp)failure("Błąd odtwarzania ("+what+"/"+extra+")",null);return true;});
+            m.setOnErrorListener((mp,what,extra)->{if(player==mp)failure(tr("Błąd odtwarzania (","Playback error (")+what+"/"+extra+")",null);return true;});
             m.prepareAsync();state();
-        }catch(Exception e){failure("Nie można otworzyć pliku audio",e);}
+        }catch(Exception e){failure(tr("Nie można otworzyć pliku audio","Cannot open audio file"),e);}
     }
     private void startPrepared(){
         if(!ready||player==null||!wantsPlay||initialSeek)return;
         try{
             player.setPlaybackParams(new PlaybackParams().setSpeed(speed).setPitch(1f));
             player.start();status="";state();refreshNotification();notifyListener();
-        }catch(Exception e){failure("Błąd uruchamiania audio",e);}
+        }catch(Exception e){failure(tr("Błąd uruchamiania audio","Audio startup error"),e);}
     }
     void pause(){
         wantsPlay=false;
@@ -201,13 +202,13 @@ public final class AudiobookService extends Service {
     void seek(long ms){
         if(!ready||player==null)return;
         position=Math.max(0,Math.min(ms,duration()));
-        try{player.seekTo(position,MediaPlayer.SEEK_CLOSEST);savePosition();state();notifyListener();}catch(IllegalStateException e){failure("Błąd przewijania audio",e);}
+        try{player.seekTo(position,MediaPlayer.SEEK_CLOSEST);savePosition();state();notifyListener();}catch(IllegalStateException e){failure(tr("Błąd przewijania audio","Audio seeking error"),e);}
     }
     void setSpeed(float v){
         speed=Math.max(1f,Math.min(2f,v));
         if(!book.isEmpty())prefs.edit().putFloat(book+".speed",speed).apply();
         // setPlaybackParams starts playback on some devices: only touch a playing player.
-        if(ready&&player!=null&&wantsPlay){try{player.setPlaybackParams(new PlaybackParams().setSpeed(speed).setPitch(1f));}catch(Exception e){status="Prędkość nieobsługiwana przez dekoder";}}
+        if(ready&&player!=null&&wantsPlay){try{player.setPlaybackParams(new PlaybackParams().setSpeed(speed).setPitch(1f));}catch(Exception e){status=tr("Prędkość nieobsługiwana przez dekoder","Speed not supported by decoder");}}
         state();notifyListener();
     }
     private void failure(String message,Exception e){
@@ -243,9 +244,9 @@ public final class AudiobookService extends Service {
             PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
         return new Notification.Builder(this,CHANNEL).setSmallIcon(R.drawable.ic_audio_menu).setContentTitle(title).setContentText("eBookAudioReader")
             .setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PUBLIC)
-            .addAction(new Notification.Action.Builder(android.R.drawable.ic_media_previous,"Poprzedni",action(PREV,1)).build())
-            .addAction(new Notification.Action.Builder(android.R.drawable.ic_media_pause,"Pauza",action(PAUSE,2)).build())
-            .addAction(new Notification.Action.Builder(android.R.drawable.ic_media_next,"Następny",action(NEXT,3)).build())
+            .addAction(new Notification.Action.Builder(android.R.drawable.ic_media_previous,tr("Poprzedni","Previous"),action(PREV,1)).build())
+            .addAction(new Notification.Action.Builder(android.R.drawable.ic_media_pause,tr("Pauza","Pause"),action(PAUSE,2)).build())
+            .addAction(new Notification.Action.Builder(android.R.drawable.ic_media_next,tr("Następny","Next"),action(NEXT,3)).build())
             .setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken()).setShowActionsInCompactView(0,1,2)).build();
     }
     private void refreshNotification(){if(foreground)getSystemService(NotificationManager.class).notify(NOTICE,notification());}

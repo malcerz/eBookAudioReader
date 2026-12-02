@@ -1,4 +1,5 @@
 package pl.malcerz.ebookaudioreader;
+import static pl.malcerz.ebookaudioreader.UiLanguage.tr;
 
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.app.AlertDialog;
@@ -90,15 +91,15 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
         toolbar.setGravity(android.view.Gravity.CENTER_VERTICAL);
         toolbar.setPadding(Math.round(reader.dp(4)),0,Math.round(reader.dp(4)),0);
         toolbar.setElevation(0);
-        pageLabel=toolbarText("…","Numer strony",1.45f);
-        ttsIcon=toolbarIcon(R.drawable.ic_tts_play,"Czytaj na głos (TTS)",this::toggleTts,this::ttsMenu);
-        toolbarIcon(R.drawable.ic_open,"Otwórz książkę",this::openBook,null);
-        toolbarIcon(R.drawable.ic_profile,"Zmień profil",this::chooseProfile,this::editProfile);
-        toolbarIcon(R.drawable.ic_settings,"Ustawienia",()->openSettings(1),null);
-        toolbarIcon(R.drawable.ic_search,"Szukaj w tekście",this::searchDialog,null);
-        toolbarIcon(R.drawable.ic_audio_menu,"Menu audiobooka",this::audioMenu,null);
-        playIcon=toolbarIcon(R.drawable.ic_audio_play,"Odtwarzaj audiobook",this::toggleAudio,null);
-        progressLabel=toolbarText("0,0%","Procent czytania",1.25f);
+        pageLabel=toolbarText("…",tr("Numer strony","Page number"),1.45f);
+        ttsIcon=toolbarIcon(R.drawable.ic_tts_play,tr("Czytaj na głos (TTS)","Read aloud (TTS)"),this::toggleTts,this::ttsMenu);
+        toolbarIcon(R.drawable.ic_open,tr("Otwórz książkę","Open book"),this::openBook,null);
+        toolbarIcon(R.drawable.ic_profile,tr("Zmień profil","Switch profile"),this::chooseProfile,this::editProfile);
+        toolbarIcon(R.drawable.ic_settings,tr("Ustawienia","Settings"),()->openSettings(1),null);
+        toolbarIcon(R.drawable.ic_search,tr("Szukaj w tekście","Search text"),this::searchDialog,null);
+        toolbarIcon(R.drawable.ic_audio_menu,tr("Menu audiobooka","Audiobook menu"),this::audioMenu,null);
+        playIcon=toolbarIcon(R.drawable.ic_audio_play,tr("Odtwarzaj audiobook","Play audiobook"),this::toggleAudio,null);
+        progressLabel=toolbarText("0,0%",tr("Procent czytania","Reading percentage"),1.25f);
         root.addView(toolbar,new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,Math.round(reader.dp(48))));
         root.setOnApplyWindowInsetsListener((v,insets)->{
@@ -148,8 +149,8 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
         if(progressLabel==null||pageLabel==null||reader==null)return;
         String value=String.format(UiLanguage.locale(),"%.1f%%",reader.progressPercent());
         String page=reader.pageLabel();
-        pageLabel.setText(page);pageLabel.setContentDescription("Strona "+page);
-        progressLabel.setText(value);progressLabel.setContentDescription("Postęp "+value);
+        pageLabel.setText(page);pageLabel.setContentDescription(tr("Strona ","Page ")+page);
+        progressLabel.setText(value);progressLabel.setContentDescription(tr("Postęp ","Progress ")+value);
     }
     private void setAudioBook(String key){
         if(audioBookKey!=null&&!audioBookKey.equals(key))ReaderTts.stop(this);
@@ -165,12 +166,12 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
         if(playIcon!=null){
             boolean playing=audio!=null&&audio.playing();
             playIcon.setImageResource(playing?R.drawable.ic_audio_pause:R.drawable.ic_audio_play);
-            playIcon.setContentDescription(playing?"Wstrzymaj audiobook":"Odtwarzaj audiobook");
+            playIcon.setContentDescription(playing?tr("Wstrzymaj audiobook","Pause audiobook"):tr("Odtwarzaj audiobook","Play audiobook"));
         }
         if(ttsIcon!=null){
             boolean speaking=ReaderTts.busy(this);
             ttsIcon.setImageResource(speaking?R.drawable.ic_tts_stop:R.drawable.ic_tts_play);
-            ttsIcon.setContentDescription(speaking?"Zatrzymaj TTS":"Czytaj na głos (TTS); przytrzymaj, aby otworzyć ustawienia");
+            ttsIcon.setContentDescription(speaking?tr("Zatrzymaj TTS","Stop TTS"):tr("Czytaj na głos (TTS); przytrzymaj, aby otworzyć ustawienia","Read aloud (TTS); hold to open settings"));
         }
     }
     private void updateAudioUi(){
@@ -204,22 +205,22 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
             if(a>=0&&b>a&&a!=spokenOffset){spokenOffset=a;reader.showSpeech(a,b);if(!showingGuide)prefs.edit().putInt("offset",a).apply();}
         }
         String error=ReaderTts.error(this);
-        if(error!=null&&(settingsPanel==null||settingsTab!=0)){ReaderTts.clearError(this);new MaterialAlertDialogBuilder(this).setTitle("Czytanie na głos").setMessage(error).setPositiveButton("OK",null).show();}
+        if(error!=null&&(settingsPanel==null||settingsTab!=0)){ReaderTts.clearError(this);new MaterialAlertDialogBuilder(this).setTitle(tr("Czytanie na głos","Read aloud")).setMessage(error).setPositiveButton("OK",null).show();}
         updateTransport();
         if(audioDialogRefresh!=null)audioDialogRefresh.run();
     }
     private void ttsMenu(){
         if(loading)return;
-        String[] items={"Czytaj e-book od bieżącego miejsca","Wstrzymaj czytanie","Czytaj własny tekst","Głosy i ustawienia TTS"};
-        new MaterialAlertDialogBuilder(this).setTitle("Czytanie na głos").setItems(items,(d,i)->{
+        String[] items={tr("Czytaj e-book od bieżącego miejsca","Read e-book from current position"),tr("Wstrzymaj czytanie","Stop reading"),tr("Czytaj własny tekst","Read your own text"),tr("Głosy i ustawienia TTS","Voices and TTS settings")};
+        new MaterialAlertDialogBuilder(this).setTitle(tr("Czytanie na głos","Read aloud")).setItems(items,(d,i)->{
             switch(i){
                 case 0 -> {if(audio!=null)audio.pause();spokenOffset=-1;ReaderTts.start(this,reader.syncText(),reader.getAnchor(),audioBookKey==null?"demo":audioBookKey);}
                 case 1 -> stopTts();
-                case 2 -> {android.widget.EditText input=new androidx.appcompat.widget.AppCompatEditText(this);input.setHint("Wpisz lub wklej tekst");input.setMinLines(5);input.setGravity(android.view.Gravity.TOP);input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-                    new MaterialAlertDialogBuilder(this).setTitle("Czytaj tekst").setView(input).setNegativeButton("Anuluj",null).setPositiveButton("Czytaj",(a,b)->{String text=input.getText().toString();if(!text.trim().isEmpty()){if(audio!=null)audio.pause();spokenOffset=-1;ReaderTts.startText(this,text);}}).show();}
+                case 2 -> {android.widget.EditText input=new androidx.appcompat.widget.AppCompatEditText(this);input.setHint(tr("Wpisz lub wklej tekst","Type or paste text"));input.setMinLines(5);input.setGravity(android.view.Gravity.TOP);input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+                    new MaterialAlertDialogBuilder(this).setTitle(tr("Czytaj tekst","Read text")).setView(input).setNegativeButton(tr("Anuluj","Cancel"),null).setPositiveButton(tr("Czytaj","Read"),(a,b)->{String text=input.getText().toString();if(!text.trim().isEmpty()){if(audio!=null)audio.pause();spokenOffset=-1;ReaderTts.startText(this,text);}}).show();}
                 case 3 -> openSettings(0);
             }
-        }).setNegativeButton("Zamknij",null).show();
+        }).setNegativeButton(tr("Zamknij","Close"),null).show();
     }
     private void chooseAudioFolder(){
         if(loading||audioBookKey==null)return;
@@ -231,10 +232,10 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
         long s=Math.max(0,ms/1000);return String.format(Locale.ROOT,"%d:%02d:%02d",s/3600,(s/60)%60,s%60);
     }
     private void audioMenu(){
-        if(loading||audioBookKey==null||audio==null){Toast.makeText(this,"Wczytywanie audiobooka",Toast.LENGTH_SHORT).show();return;}
+        if(loading||audioBookKey==null||audio==null){Toast.makeText(this,tr("Wczytywanie audiobooka","Loading audiobook"),Toast.LENGTH_SHORT).show();return;}
         final AlertDialog[] holder=new AlertDialog[1];
         View content=audioSettingsContent(()->{if(holder[0]!=null)holder[0].dismiss();});
-        AlertDialog d=new MaterialAlertDialogBuilder(this).setTitle("Audiobook").setView(content).setPositiveButton("Zamknij",null).create();
+        AlertDialog d=new MaterialAlertDialogBuilder(this).setTitle("Audiobook").setView(content).setPositiveButton(tr("Zamknij","Close"),null).create();
         holder[0]=d;d.setOnDismissListener(v->audioDialogRefresh=null);d.show();
         if(audioDialogRefresh!=null)audioDialogRefresh.run();
     }
@@ -242,12 +243,12 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
         ScrollView scroll=new ScrollView(this);LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);
         int pad=Math.round(reader.dp(16));panel.setPadding(pad,pad,pad,pad);scroll.addView(panel);
         TextView folder=new TextView(this);panel.addView(folder);
-        Button pick=new MaterialButton(this);pick.setText("Wybierz folder z plikami audio");panel.addView(pick);
+        Button pick=new MaterialButton(this);pick.setText(tr("Wybierz folder z plikami audio","Choose audio folder"));panel.addView(pick);
         TextView track=new TextView(this);panel.addView(track);
-        Button tracks=new MaterialButton(this);tracks.setText("Wybierz plik / rozdział");panel.addView(tracks);
+        Button tracks=new MaterialButton(this);tracks.setText(tr("Wybierz plik / rozdział","Choose file / chapter"));panel.addView(tracks);
         LinearLayout transport=new LinearLayout(this);panel.addView(transport);
         Button prev=new MaterialButton(this),play=new MaterialButton(this),next=new MaterialButton(this);
-        prev.setText("Poprz.");next.setText("Nast.");
+        prev.setText(tr("Poprz.","Prev."));next.setText(tr("Nast.","Next"));
         for(Button b:new Button[]{prev,play,next})transport.addView(b,new LinearLayout.LayoutParams(0,-2,1));
         prev.setOnClickListener(v->audio.skip(-1));play.setOnClickListener(v->toggleAudio());next.setOnClickListener(v->audio.skip(1));
         TextView time=new TextView(this);panel.addView(time);
@@ -265,10 +266,10 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
             public void onStopTrackingTouch(SeekBar s){}
         });
         TextView whisper=new TextView(this);whisper.setText("Whisper – "+WhisperResident.status());panel.addView(whisper);
-        Button model=new MaterialButton(this);model.setText("Wybór modelu");panel.addView(model);
-        Button toAudio=new MaterialButton(this);toAudio.setText("Czytanie → słuchanie (ustaw audiobook)");panel.addView(toAudio);
-        Button toText=new MaterialButton(this);toText.setText("Słuchanie → czytanie (ustaw e-book)");panel.addView(toText);
-        Button calibrate=new MaterialButton(this);calibrate.setText("Kalibracja audiobooka (⅓ i ⅔)");panel.addView(calibrate);
+        Button model=new MaterialButton(this);model.setText(tr("Wybór modelu","Choose model"));panel.addView(model);
+        Button toAudio=new MaterialButton(this);toAudio.setText(tr("Czytanie → słuchanie (ustaw audiobook)","Reading → listening (set audiobook)"));panel.addView(toAudio);
+        Button toText=new MaterialButton(this);toText.setText(tr("Słuchanie → czytanie (ustaw e-book)","Listening → reading (set e-book)"));panel.addView(toText);
+        Button calibrate=new MaterialButton(this);calibrate.setText(tr("Kalibracja audiobooka (⅓ i ⅔)","Audiobook calibration (⅓ and ⅔)"));panel.addView(calibrate);
         pick.setOnClickListener(v->{if(settingsPanel==null)close.run();chooseAudioFolder();});
         model.setOnClickListener(v->{if(settingsPanel==null)close.run();startActivity(new Intent(this,WhisperSettingsActivity.class));});
         toAudio.setOnClickListener(v->{close.run();sync(true);});
@@ -278,20 +279,20 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
             if(audio==null||audio.tracks().isEmpty())return;
             String[] names=new String[audio.tracks().size()];
             for(int i=0;i<names.length;i++)names[i]=audio.tracks().get(i).name();
-            new MaterialAlertDialogBuilder(this).setTitle("Plik audio").setSingleChoiceItems(names,audio.index(),(dlg,i)->{audio.selectTrack(i);dlg.dismiss();}).setNegativeButton("Anuluj",null).show();
+            new MaterialAlertDialogBuilder(this).setTitle(tr("Plik audio","Audio file")).setSingleChoiceItems(names,audio.index(),(dlg,i)->{audio.selectTrack(i);dlg.dismiss();}).setNegativeButton(tr("Anuluj","Cancel"),null).show();
         });
         audioDialogRefresh=()->{
             if(audio==null)return;
             whisper.setText("Whisper – "+WhisperResident.status());
             String uri=audio.folder();
-            String path=uri.isEmpty()?"Nie wybrano folderu":android.provider.DocumentsContract.getTreeDocumentId(Uri.parse(uri));
+            String path=uri.isEmpty()?tr("Nie wybrano folderu","No folder selected"):android.provider.DocumentsContract.getTreeDocumentId(Uri.parse(uri));
             folder.setText("Folder: "+path);
             java.util.List<AudiobookService.Track> list=audio.tracks();
             track.setText(list.isEmpty()?audio.status():(audio.index()+1)+"/"+list.size()+"  "+list.get(audio.index()).name()+(audio.status().isEmpty()?"":"\n"+audio.status()));
-            play.setText(audio.playing()?"Pauza":"Play");play.setEnabled(!list.isEmpty());tracks.setEnabled(!list.isEmpty());calibrate.setEnabled(!list.isEmpty());toAudio.setEnabled(!list.isEmpty());toText.setEnabled(!list.isEmpty());
+            play.setText(audio.playing()?tr("Pauza","Pause"):"Play");play.setEnabled(!list.isEmpty());tracks.setEnabled(!list.isEmpty());calibrate.setEnabled(!list.isEmpty());toAudio.setEnabled(!list.isEmpty());toText.setEnabled(!list.isEmpty());
             prev.setEnabled(audio.index()>0);next.setEnabled(audio.index()+1<list.size());
             if(!seeking[0]){long total=audio.duration();seek.setEnabled(total>0);seek.setProgress(total>0?(int)(1000*audio.position()/total):0);time.setText(audioTime(audio.position())+" / "+audioTime(total));}
-            speedLabel.setText(String.format(UiLanguage.locale(),"Prędkość odtwarzania: %.2f× (1–2×)",audio.speed()));
+            speedLabel.setText(String.format(UiLanguage.locale(),tr("Prędkość odtwarzania: %.2f× (1–2×)","Playback speed: %.2f× (1–2×)"),audio.speed()));
         };
         return scroll;
     }
@@ -299,7 +300,7 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
     private void sync(boolean toAudio,boolean calibration){
         if(syncStop!=null||audio==null||audio.tracks().isEmpty()||loading)return;
         String model=getSharedPreferences("whisper",MODE_PRIVATE).getString("model_uri","");
-        if(model.isEmpty()){Toast.makeText(this,"Wybierz model Whisper",Toast.LENGTH_LONG).show();startActivity(new Intent(this,WhisperSettingsActivity.class));return;}
+        if(model.isEmpty()){Toast.makeText(this,tr("Wybierz model Whisper","Select Whisper model"),Toast.LENGTH_LONG).show();startActivity(new Intent(this,WhisperSettingsActivity.class));return;}
         ReaderTts.stop(this);audio.pause();
         final String key=audioBookKey,book=reader.syncText();
         final int offset=reader.getAnchor(),pageEnd=reader.visibleEnd(),track=audio.index();
@@ -309,12 +310,12 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
         syncStop=stop;
         LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);
         int pad=Math.round(reader.dp(20));panel.setPadding(pad,pad,pad,pad);
-        TextView status=new TextView(this);status.setText("Przygotowanie…");panel.addView(status);
+        TextView status=new TextView(this);status.setText(tr("Przygotowanie…","Preparing…"));panel.addView(status);
         ProgressBar busy=new ProgressBar(this);panel.addView(busy,new LinearLayout.LayoutParams(-1,Math.round(reader.dp(36))));
-        AlertDialog d=new MaterialAlertDialogBuilder(this).setTitle(calibration?"Kalibracja audiobooka":toAudio?"Czytanie → słuchanie":"Słuchanie → czytanie")
-            .setView(panel).setCancelable(false).setNegativeButton("Anuluj",null).create();
+        AlertDialog d=new MaterialAlertDialogBuilder(this).setTitle(calibration?tr("Kalibracja audiobooka","Audiobook calibration"):toAudio?tr("Czytanie → słuchanie","Reading → listening"):tr("Słuchanie → czytanie","Listening → reading"))
+            .setView(panel).setCancelable(false).setNegativeButton(tr("Anuluj","Cancel"),null).create();
         syncDialog=d;d.setOnShowListener(v->d.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener(b->{
-            WhisperJobs.cancel(stop);status.setText("Anulowanie…");b.setEnabled(false);
+            WhisperJobs.cancel(stop);status.setText(tr("Anulowanie…","Cancelling…"));b.setEnabled(false);
         }));d.show();
         WhisperJobs.submit(stop,()->{
             BookSync.Result result=null;BookSync.Calibration calibrated=null;String error=null;
@@ -330,16 +331,16 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
                 syncStop=null;syncDialog=null;d.dismiss();
                 if(stop.get())return;
                 if(calibrationResult!=null){
-                    new MaterialAlertDialogBuilder(this).setTitle("Kalibracja audiobooka").setMessage(calibrationResult.summary())
+                    new MaterialAlertDialogBuilder(this).setTitle(tr("Kalibracja audiobooka","Audiobook calibration")).setMessage(calibrationResult.summary())
                         .setPositiveButton("OK",null).show();return;
                 }
-                if(found==null){new MaterialAlertDialogBuilder(this).setTitle("Synchronizacja").setMessage(failure)
+                if(found==null){new MaterialAlertDialogBuilder(this).setTitle(tr("Synchronizacja","Synchronization")).setMessage(failure)
                     .setPositiveButton("OK",null).show();return;}
                 if(!java.util.Objects.equals(key,audioBookKey)||audio==null||!audio.tracks().equals(tracks))return;
                 if(toAudio)audio.jumpToAudio(found.track(),found.ms());else reader.jumpToSync(found.offset());
                 controlsVisible=false;applyScreenMode();
-                new MaterialAlertDialogBuilder(this).setTitle("Zsynchronizowano")
-                    .setMessage(found.phrase()+"\n\n"+(toAudio?tracks.get(found.track()).name()+" · "+audioTime(found.ms()):"Pozycja tekstu: "+reader.pageLabel()))
+                new MaterialAlertDialogBuilder(this).setTitle(tr("Zsynchronizowano","Synchronized"))
+                    .setMessage(found.phrase()+"\n\n"+(toAudio?tracks.get(found.track()).name()+" · "+audioTime(found.ms()):tr("Pozycja tekstu: ","Text position: ")+reader.pageLabel()))
                     .setPositiveButton("OK",null).show();
             });
         });
@@ -369,9 +370,9 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
         controlsVisible=true;
         settingsPanel=new LinearLayout(this);settingsPanel.setOrientation(LinearLayout.VERTICAL);
         LinearLayout header=new LinearLayout(this);header.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        ImageButton back=new ImageButton(this);back.setImageResource(android.R.drawable.ic_menu_revert);back.setContentDescription("Wróć do książki");selectable(back);back.setOnClickListener(v->closeSettings());
+        ImageButton back=new ImageButton(this);back.setImageResource(android.R.drawable.ic_menu_revert);back.setContentDescription(tr("Wróć do książki","Back to book"));selectable(back);back.setOnClickListener(v->closeSettings());
         header.addView(back,new LinearLayout.LayoutParams(Math.round(reader.dp(48)),Math.round(reader.dp(48))));
-        TextView title=new TextView(this);title.setText("Ustawienia");title.setTextSize(23);header.addView(title);
+        TextView title=new TextView(this);title.setText(tr("Ustawienia","Settings"));title.setTextSize(23);header.addView(title);
         Spinner language=new Spinner(this);
         ArrayAdapter<String> languages=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,new String[]{"Polski","English"});
         languages.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
@@ -388,12 +389,12 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
         });
         settingsPanel.addView(header);
         com.google.android.material.tabs.TabLayout tabs=new com.google.android.material.tabs.TabLayout(this);
-        for(String name:new String[]{"TTS","Czytanie","Audiobook"})tabs.addTab(tabs.newTab().setText(name));
+        for(String name:new String[]{"TTS",tr("Czytanie","Reading"),"Audiobook"})tabs.addTab(tabs.newTab().setText(name));
         settingsPanel.addView(tabs);
         settingsBody=new FrameLayout(this);settingsPanel.addView(settingsBody,new LinearLayout.LayoutParams(-1,0,1));
-        TextView coffee=new TextView(this);coffee.setText("☕  Postaw mi kawę");coffee.setGravity(android.view.Gravity.CENTER);coffee.setTextSize(14);
+        TextView coffee=new TextView(this);coffee.setText(tr("☕  Postaw mi kawę","☕  Buy me a coffee"));coffee.setGravity(android.view.Gravity.CENTER);coffee.setTextSize(14);
         coffee.setTextColor(MaterialColors.getColor(this,androidx.appcompat.R.attr.colorPrimary,0xff6650a4));
-        selectable(coffee);coffee.setOnClickListener(v->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://buycoffee.to/malcerz")));}catch(Exception e){Toast.makeText(this,"Brak przeglądarki",Toast.LENGTH_SHORT).show();}});
+        selectable(coffee);coffee.setOnClickListener(v->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://buycoffee.to/malcerz")));}catch(Exception e){Toast.makeText(this,tr("Brak przeglądarki","No browser available"),Toast.LENGTH_SHORT).show();}});
         TextView help=new TextView(this);help.setText(UiLanguage.tr("Instrukcja obsługi","User guide"));help.setGravity(android.view.Gravity.CENTER);selectable(help);help.setOnClickListener(v->showGuide());
         settingsPanel.addView(help,new LinearLayout.LayoutParams(-1,Math.round(reader.dp(40))));
         settingsPanel.addView(coffee,new LinearLayout.LayoutParams(-1,Math.round(reader.dp(48))));
@@ -422,7 +423,7 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
             ttsSettingsView=SettingsTtsHost.create(this,()->closeSettings());content=ttsSettingsView;
         }else if(tab==1)content=readingSettingsContent();
         else if(audio!=null&&audioBookKey!=null){content=audioSettingsContent(this::closeSettings);}
-        else {TextView wait=new TextView(this);wait.setText("Wczytywanie audiobooka…");content=wait;}
+        else {TextView wait=new TextView(this);wait.setText(tr("Wczytywanie audiobooka…","Loading audiobook…"));content=wait;}
         settingsBody.addView(content,new FrameLayout.LayoutParams(-1,-1));
         if(audioDialogRefresh!=null)audioDialogRefresh.run();
     }
@@ -444,7 +445,7 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
         LinearLayout panel=new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         int pad=Math.round(reader.dp(16));panel.setPadding(pad,pad,pad,pad);
-        TextView hint=new TextView(this); hint.setText("Pozycja w książce (0–100%)");
+        TextView hint=new TextView(this); hint.setText(tr("Pozycja w książce (0–100%)","Book position (0–100%)"));
         panel.addView(hint);
         EditText input=new androidx.appcompat.widget.AppCompatEditText(this);
         input.setSingleLine(true); input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
@@ -454,7 +455,7 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
         seek.setProgress((int)Math.round(reader.progressPercent()*10));
         panel.addView(seek);
         TextView pageHint=new TextView(this);pageHint.setText(reader.pageHint());panel.addView(pageHint);
-        EditText pageInput=new androidx.appcompat.widget.AppCompatEditText(this);pageInput.setSingleLine(true);pageInput.setHint("Numer strony");
+        EditText pageInput=new androidx.appcompat.widget.AppCompatEditText(this);pageInput.setSingleLine(true);pageInput.setHint(tr("Numer strony","Page number"));
         pageInput.setInputType(reader.hasPublisherPages()?android.text.InputType.TYPE_CLASS_TEXT:android.text.InputType.TYPE_CLASS_NUMBER);
         String current=reader.pageLabel().split("/")[0];if(!current.equals("…")&&!current.equals("—"))pageInput.setText(current);
         panel.addView(pageInput);
@@ -475,11 +476,11 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
             }
             public void afterTextChanged(android.text.Editable e){}
         });
-        AlertDialog d=new MaterialAlertDialogBuilder(this).setTitle("Przejdź do pozycji").setView(panel)
-                .setNegativeButton("Anuluj",null).setNeutralButton("Strona",null).setPositiveButton("%",null).create();
+        AlertDialog d=new MaterialAlertDialogBuilder(this).setTitle(tr("Przejdź do pozycji","Go to position")).setView(panel)
+                .setNegativeButton(tr("Anuluj","Cancel"),null).setNeutralButton(tr("Strona","Page"),null).setPositiveButton("%",null).create();
         d.setOnShowListener(v->{
             d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(b->{
-                if(!reader.jumpPage(pageInput.getText().toString())){pageInput.setError("Brak strony lub indeks jeszcze się oblicza");pageHint.setText(reader.pageHint());return;}
+                if(!reader.jumpPage(pageInput.getText().toString())){pageInput.setError(tr("Brak strony lub indeks jeszcze się oblicza","Page unavailable or index still being calculated"));pageHint.setText(reader.pageHint());return;}
                 searchOffset=-1;controlsVisible=false;applyScreenMode();d.dismiss();
             });
             d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(b->{
@@ -488,7 +489,7 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
                 if(!Double.isFinite(percent)||percent<0||percent>100)throw new NumberFormatException();
                 searchOffset=-1;reader.jumpPercent(percent);
                 controlsVisible=false;applyScreenMode();d.dismiss();
-            } catch(NumberFormatException ex){input.setError("Podaj liczbę od 0 do 100");}
+            } catch(NumberFormatException ex){input.setError(tr("Podaj liczbę od 0 do 100","Enter a number from 0 to 100"));}
         });});
         d.show();
     }
@@ -497,18 +498,18 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
         LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);
         int pad=Math.round(reader.dp(16));panel.setPadding(pad,pad,pad,pad);
         EditText input=new androidx.appcompat.widget.AppCompatEditText(this);input.setSingleLine(true);
-        input.setHint("Słowo lub fraza");input.setText(lastSearch);panel.addView(input);
+        input.setHint(tr("Słowo lub fraza","Word or phrase"));input.setText(lastSearch);panel.addView(input);
         TextView result=new TextView(this);panel.addView(result);
-        AlertDialog d=new MaterialAlertDialogBuilder(this).setTitle("Szukaj w książce").setView(panel)
-                .setNegativeButton("Zamknij",null).setNeutralButton("Wstecz",null)
-                .setPositiveButton("Dalej",null).create();
+        AlertDialog d=new MaterialAlertDialogBuilder(this).setTitle(tr("Szukaj w książce","Search in book")).setView(panel)
+                .setNegativeButton(tr("Zamknij","Close"),null).setNeutralButton(tr("Wstecz","Back"),null)
+                .setPositiveButton(tr("Dalej","Next"),null).create();
         java.util.function.Consumer<Boolean> find=forward->{
             String query=input.getText().toString().trim();
-            if(query.isEmpty()){input.setError("Wpisz szukaną frazę");return;}
+            if(query.isEmpty()){input.setError(tr("Wpisz szukaną frazę","Enter search phrase"));return;}
             if(!query.equals(lastSearch)){searchOffset=-1;lastSearch=query;}
             int from=searchOffset<0?reader.getAnchor():searchOffset+(forward?1:-1);
             int found=reader.findText(query,from,forward);
-            if(found<0){result.setText("Nie znaleziono frazy w książce.");return;}
+            if(found<0){result.setText(tr("Nie znaleziono frazy w książce.","Phrase not found in book."));return;}
             searchOffset=found;
             reader.showMatch(found,query.length());
             // Reflow the reader immediately; the dialog can be reopened for the next match.
@@ -650,20 +651,20 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
                 .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString();
         if(s.startsWith("\ufeff")) s=s.substring(1);
         s=s.replace("\r\n","\n").replace('\r','\n');
-        if(s.trim().isEmpty()) throw new IOException("Plik nie zawiera tekstu.");
+        if(s.trim().isEmpty()) throw new IOException(tr("Plik nie zawiera tekstu.","File contains no text."));
         return s;
     }
     private void error(Exception e) {
         runOnUiThread(() -> {
             if(!isDestroyed()) {
                 loading=false;
-                new MaterialAlertDialogBuilder(this).setTitle("Nie można otworzyć pliku")
+                new MaterialAlertDialogBuilder(this).setTitle(tr("Nie można otworzyć pliku","Cannot open file"))
                     .setMessage(e.getMessage()).setPositiveButton("OK",null).show();
             }
         });
     }
     @Override public void menu() {
-        if(loading) { Toast.makeText(this,"Wczytywanie tekstu",Toast.LENGTH_SHORT).show(); return; }
+        if(loading) { Toast.makeText(this,tr("Wczytywanie tekstu","Loading text"),Toast.LENGTH_SHORT).show(); return; }
         controlsVisible=!controlsVisible;
         applyScreenMode();
     }
@@ -677,13 +678,13 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
     private void showGuide(){
         TextView text=new TextView(this);text.setText(UserGuide.load(this));text.setTextSize(16);int pad=Math.round(reader.dp(16));text.setPadding(pad,pad,pad,pad);
         ScrollView scroll=new ScrollView(this);scroll.addView(text);
-        new MaterialAlertDialogBuilder(this).setTitle(UiLanguage.tr("Instrukcja obsługi","User guide")).setView(scroll).setPositiveButton("Zamknij",null).show();
+        new MaterialAlertDialogBuilder(this).setTitle(UiLanguage.tr("Instrukcja obsługi","User guide")).setView(scroll).setPositiveButton(tr("Zamknij","Close"),null).show();
     }
     private void moreMenu() {
         if(loading) return;
-        String[] items={simulate?"Wyłącz symulację aparatu":"Włącz symulację aparatu",
-                "Instrukcja obsługi","Pozycja: "+reader.getAnchor()+" / "+reader.length(),
-                "Pełny ekran"};
+        String[] items={simulate?tr("Wyłącz symulację aparatu","Disable camera cutout simulation"):tr("Włącz symulację aparatu","Enable camera cutout simulation"),
+                tr("Instrukcja obsługi","User guide"),tr("Pozycja: ","Position: ")+reader.getAnchor()+" / "+reader.length(),
+                tr("Pełny ekran","Full screen")};
         new MaterialAlertDialogBuilder(this).setTitle("eBookAudioReader "+BuildConfig.VERSION_NAME).setItems(items,(d,i)-> {
             switch(i) {
                 case 0 -> { simulate=!simulate; prefs.edit().putBoolean("simulate",simulate).apply();
@@ -699,7 +700,7 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
         if(request==AUDIO_FOLDER){
             if(result==RESULT_OK&&data!=null&&data.getData()!=null&&audio!=null){
                 try{Uri folder=data.getData();getContentResolver().takePersistableUriPermission(folder,Intent.FLAG_GRANT_READ_URI_PERMISSION);audio.chooseFolder(folder);if(settingsPanel==null)audioMenu();else if(audioDialogRefresh!=null)audioDialogRefresh.run();}
-                catch(Exception e){Toast.makeText(this,"Nie można otworzyć folderu: "+e.getMessage(),Toast.LENGTH_LONG).show();}
+                catch(Exception e){Toast.makeText(this,tr("Nie można otworzyć folderu: ","Cannot open folder: ")+e.getMessage(),Toast.LENGTH_LONG).show();}
             }
             return;
         }
@@ -713,10 +714,10 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
             File source=new File(getCacheDir(),"import.tmp");
             try(InputStream in=getContentResolver().openInputStream(uri);
                 OutputStream out=new FileOutputStream(source)) {
-                if(in==null) throw new IOException("Brak dostępu do pliku.");
+                if(in==null) throw new IOException(tr("Brak dostępu do pliku.","Cannot access file."));
                 byte[] buf=new byte[32768]; int n,total=0;
                 while((n=in.read(buf))!=-1) {
-                    if(total+n>LIMIT) throw new IOException("Limit pliku: 64 MiB.");
+                    if(total+n>LIMIT) throw new IOException(tr("Limit pliku: 64 MiB.","File limit: 64 MiB."));
                     total+=n;
                     out.write(buf,0,n);
                 }
@@ -748,15 +749,15 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
     private void graySlider(LinearLayout panel,Profile p) {
         TextView label=new TextView(this);
         TextView sample=new TextView(this);
-        sample.setText("Zażółć gęślą jaźń – przykładowy tekst");
+        sample.setText(tr("Zażółć gęślą jaźń – przykładowy tekst","The quick brown fox – sample text"));
         sample.setTextSize(20);
         sample.setPadding(12,12,12,12);
         sample.setBackgroundColor(p.bg);
         SeekBar bar=new androidx.appcompat.widget.AppCompatSeekBar(this);
         bar.setMax(255); bar.setProgress(p.gray);
-        bar.setContentDescription("Odcień szarości tekstu od 0 do 255");
+        bar.setContentDescription(tr("Odcień szarości tekstu od 0 do 255","Text grayscale from 0 to 255"));
         Runnable update=()->{
-            label.setText("Szarość tekstu: "+p.gray+" / 255 (0 czarny, 255 biały)");
+            label.setText(tr("Szarość tekstu: ","Text grayscale: ")+p.gray+tr(" / 255 (0 czarny, 255 biały)"," / 255 (0 black, 255 white)"));
             sample.setTextColor(Color.rgb(p.gray,p.gray,p.gray));
         };
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
@@ -769,10 +770,10 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
     private void chooseProfile() {
         String[] names=new String[3];
         for(int i=0;i<3;i++) names[i]=Profile.load(prefs,i).name;
-        new MaterialAlertDialogBuilder(this).setTitle("Profil").setSingleChoiceItems(names,active,(d,i)-> {
+        new MaterialAlertDialogBuilder(this).setTitle(tr("Profil","Profile")).setSingleChoiceItems(names,active,(d,i)-> {
             active=i; prefs.edit().putInt("active",active).apply();
             reader.setProfile(Profile.load(prefs,active)); applyScreenMode(); d.dismiss();
-        }).setNeutralButton("Edytuj profil",(d,i)->editProfile()).setNegativeButton("Anuluj",null).show();
+        }).setNeutralButton(tr("Edytuj profil","Edit profile"),(d,i)->editProfile()).setNegativeButton(tr("Anuluj","Cancel"),null).show();
     }
     private interface FloatSetter { void set(float value); }
     private void slider(LinearLayout panel,String name,float value,float min,float max,float step,FloatSetter setter) {
@@ -800,7 +801,7 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
         int pad=(int)reader.dp(16); panel.setPadding(pad,pad,pad,pad);
         scroll.addView(panel);
         EditText name=new androidx.appcompat.widget.AppCompatEditText(this); name.setSingleLine(true); name.setText(p.name); panel.addView(name);
-        TextView colorLabel=new TextView(this); colorLabel.setText("Jednolity kolor tła (#RRGGBB)"); panel.addView(colorLabel);
+        TextView colorLabel=new TextView(this); colorLabel.setText(tr("Jednolity kolor tła (#RRGGBB)","Solid background color (#RRGGBB)")); panel.addView(colorLabel);
         EditText color=new androidx.appcompat.widget.AppCompatEditText(this); color.setSingleLine(true);
         color.setText(String.format(Locale.ROOT,"#%06X",p.bg & 0xffffff)); panel.addView(color);
         LinearLayout colors=new LinearLayout(this);
@@ -822,29 +823,29 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
             public void onNothingSelected(AdapterView<?> parent){}
         });
         graySlider(panel,p);
-        slider(panel,"Wielkość fontu (sp)",p.size,12,40,.25f,v->p.size=v);
-        slider(panel,"Odstęp słów (dp)",p.words,-2,12,.5f,v->p.words=v);
-        slider(panel,"Kerning / odstęp liter (% em)",p.letters,-4,12,1,v->p.letters=v);
-        slider(panel,"Interlinia (×)",p.line,1,2.5f,.05f,v->p.line=v);
-        slider(panel,"Dodatkowy odstęp akapitów (%)",p.paragraph,0,100,5,v->p.paragraph=v);
-        slider(panel,"Margines lewy (dp)",p.left,0,48,1,v->p.left=v);
-        slider(panel,"Margines prawy (dp)",p.right,0,48,1,v->p.right=v);
-        slider(panel,"Margines górny (dp)",p.top,0,48,1,v->p.top=v);
-        slider(panel,"Margines dolny (dp)",p.bottom,0,48,1,v->p.bottom=v);
-        slider(panel,"Odstęp od aparatu (dp)",p.clearance,0,20,.5f,v->p.clearance=v);
-        slider(panel,"Rozmiar otworu aparatu (%)",p.cutoutScale,50,100,1,v->p.cutoutScale=v);
-        CheckBox justify=new CheckBox(this); justify.setText("Justowanie"); justify.setChecked(p.justify); panel.addView(justify);
-        CheckBox sim=new CheckBox(this);sim.setText("Symulacja wycięcia aparatu");sim.setChecked(simulate);panel.addView(sim);
-        Button save=new MaterialButton(this);save.setText("Zapisz ustawienia profilu");panel.addView(save);
+        slider(panel,tr("Wielkość fontu (sp)","Font size (sp)"),p.size,12,40,.25f,v->p.size=v);
+        slider(panel,tr("Odstęp słów (dp)","Word spacing (dp)"),p.words,-2,12,.5f,v->p.words=v);
+        slider(panel,tr("Kerning / odstęp liter (% em)","Kerning / letter spacing (% em)"),p.letters,-4,12,1,v->p.letters=v);
+        slider(panel,tr("Interlinia (×)","Line spacing (×)"),p.line,1,2.5f,.05f,v->p.line=v);
+        slider(panel,tr("Dodatkowy odstęp akapitów (%)","Extra paragraph spacing (%)"),p.paragraph,0,100,5,v->p.paragraph=v);
+        slider(panel,tr("Margines lewy (dp)","Left margin (dp)"),p.left,0,48,1,v->p.left=v);
+        slider(panel,tr("Margines prawy (dp)","Right margin (dp)"),p.right,0,48,1,v->p.right=v);
+        slider(panel,tr("Margines górny (dp)","Top margin (dp)"),p.top,0,48,1,v->p.top=v);
+        slider(panel,tr("Margines dolny (dp)","Bottom margin (dp)"),p.bottom,0,48,1,v->p.bottom=v);
+        slider(panel,tr("Odstęp od aparatu (dp)","Camera cutout clearance (dp)"),p.clearance,0,20,.5f,v->p.clearance=v);
+        slider(panel,tr("Rozmiar otworu aparatu (%)","Camera cutout size (%)"),p.cutoutScale,50,100,1,v->p.cutoutScale=v);
+        CheckBox justify=new CheckBox(this); justify.setText(tr("Justowanie","Justify")); justify.setChecked(p.justify); panel.addView(justify);
+        CheckBox sim=new CheckBox(this);sim.setText(tr("Symulacja wycięcia aparatu","Camera cutout simulation"));sim.setChecked(simulate);panel.addView(sim);
+        Button save=new MaterialButton(this);save.setText(tr("Zapisz ustawienia profilu","Save profile settings"));panel.addView(save);
         save.setOnClickListener(v->{
             String rgb=color.getText().toString().trim();
-            if(!rgb.matches("#[0-9a-fA-F]{6}")) { color.setError("Wpisz #RRGGBB"); return; }
+            if(!rgb.matches("#[0-9a-fA-F]{6}")) { color.setError(tr("Wpisz #RRGGBB","Enter #RRGGBB")); return; }
             p.bg=Color.parseColor(rgb);p.name=name.getText().toString().trim();
-            if(p.name.isEmpty())p.name="Profil "+(active+1);
+            if(p.name.isEmpty())p.name=tr("Profil ","Profile ")+(active+1);
             p.justify=justify.isChecked();p.save(prefs,active);
             simulate=sim.isChecked();prefs.edit().putBoolean("simulate",simulate).apply();
             reader.setProfile(p);reader.setSimulate(simulate);
-            Toast.makeText(this,"Zapisano profil",Toast.LENGTH_SHORT).show();
+            Toast.makeText(this,tr("Zapisano profil","Profile saved"),Toast.LENGTH_SHORT).show();
         });
         return scroll;
     }

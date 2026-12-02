@@ -1,4 +1,5 @@
 package pl.malcerz.ebookaudioreader;
+import static pl.malcerz.ebookaudioreader.UiLanguage.tr;
 import android.content.*;
 import android.net.Uri;
 import com.whispercpp.java.whisper.*;
@@ -23,9 +24,9 @@ final class BookSync {
     private final Uri model;private WhisperContext whisper;
     private BookSync(Context c,String key,String text,List<AudiobookService.Track> tracks,Uri model,AtomicBoolean stop,Update u)throws Exception{
         context=c;this.stop=stop;update=u;this.model=model;matcher=new SyncMatcher(text);
-        update.report("Odczyt długości wszystkich plików audio…");timeline=new SyncTimeline(c,tracks,stop);
+        update.report(tr("Odczyt długości wszystkich plików audio…","Reading duration of all audio files…"));timeline=new SyncTimeline(c,tracks,stop);
         dir=new File(c.getFilesDir(),"sync/"+WhisperEngine.hash(key+":"+timeline.identity+":"+model+":"+modelMetadata(c,model)));
-        if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException("Nie można zapisać synchronizacji");
+        if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException(tr("Nie można zapisać synchronizacji","Cannot save synchronization"));
         loadAnchors();loadCalibration();
     }
     static Result run(Context c,String key,String text,int offset,int pageEnd,List<AudiobookService.Track> tracks,
@@ -48,7 +49,7 @@ final class BookSync {
             for(int k=0;k<offsets.length;k++){
                 check();
                 long at=clamp(center+offsets[k]-4000);
-                update.report(String.format(Locale.ROOT,"Kalibracja %d/2 · próba %d/%d\nAudio: %.2f%%",i+1,k+1,offsets.length,100.0*at/total));
+                update.report(String.format(Locale.ROOT,tr("Kalibracja %d/2 · próba %d/%d\nAudio: %.2f%%","Calibration %d/2 · attempt %d/%d\nAudio: %.2f%%"),i+1,k+1,offsets.length,100.0*at/total));
                 List<Spoken> words=probe(at);
                 SyncMatcher.Hit hit=match(words,expectedText(at));
                 if(hit==null)continue;
@@ -66,16 +67,16 @@ final class BookSync {
         }
         check();
         int count=(points[0]==null?0:1)+(points[1]==null?0:1);
-        if(count==0)throw new IOException("Nie znaleziono żadnego punktu kalibracji. Sprawdź zgodność wydań.");
+        if(count==0)throw new IOException(tr("Nie znaleziono żadnego punktu kalibracji. Sprawdź zgodność wydań.","No calibration points found. Check that the editions match."));
         if(count==2){
             calibrationFirst=points[0];calibrationSecond=points[1];
             JSONArray arr=new JSONArray();
             for(Anchor a:points)arr.put(new JSONArray().put(a.offset()).put(a.time()));
             atomic(new File(dir,"calibration.json"),arr.toString());
         }
-        StringBuilder summary=new StringBuilder(count==2?"Kalibracja zakończona: 2/2 punkty.":"Kalibracja częściowa: 1/2 punktów. Zapisano odnaleziony punkt.");
+        StringBuilder summary=new StringBuilder(count==2?tr("Kalibracja zakończona: 2/2 punkty.","Calibration complete: 2/2 points."):tr("Kalibracja częściowa: 1/2 punktów. Zapisano odnaleziony punkt.","Partial calibration: 1/2 points. The matching point was saved."));
         for(int i=0;i<2;i++)if(points[i]!=null)summary.append(String.format(Locale.ROOT,
-            "\n\nPunkt %d: audio %.2f%% → tekst %.2f%%\n%s",i+1,100.0*points[i].time()/total,
+            tr("\n\nPunkt %d: audio %.2f%% → tekst %.2f%%\n%s","\n\nPoint %d: audio %.2f%% → text %.2f%%\n%s"),i+1,100.0*points[i].time()/total,
             100.0*points[i].offset()/Math.max(1,matcher.textLength),phrases[i]));
         return new Calibration(count,points[0]==null?-1:points[0].offset(),points[0]==null?-1:points[0].time(),
             points[1]==null?-1:points[1].offset(),points[1]==null?-1:points[1].time(),summary.toString());
@@ -114,7 +115,7 @@ final class BookSync {
         else offset=(int)Math.round(time/slope);
         return Math.max(0,Math.min(matcher.textLength,offset));
     }
-    private void check()throws InterruptedException{if(stop.get())throw new InterruptedException("Anulowano");}
+    private void check()throws InterruptedException{if(stop.get())throw new InterruptedException(tr("Anulowano","Cancelled"));}
     private void ensureModel()throws Exception{
         if(whisper!=null)return;
         check();whisper=WhisperResident.acquire(context,model,stop,update);check();
@@ -172,9 +173,9 @@ final class BookSync {
         SyncTimeline.Position p=timeline.locate(time);
         return new Result(matcher.book.get(word).offset(),p.track(),p.ms(),phrase);
     }
-    private String priorLabel(){return calibrationFirst!=null&&calibrationSecond!=null?"Kalibracja 2/2 + mapa":anchors.isEmpty()?"Bez kalibracji (procent)":"Mapa punktów (bez pełnej kalibracji)";}
+    private String priorLabel(){return calibrationFirst!=null&&calibrationSecond!=null?tr("Kalibracja 2/2 + mapa","Calibration 2/2 + map"):anchors.isEmpty()?tr("Bez kalibracji (procent)","No calibration (percentage)"):tr("Mapa punktów (bez pełnej kalibracji)","Anchor map (no full calibration)");}
     private String textDiagnostic(String prior,int predicted,int actual,int attempts){
-        return String.format(Locale.ROOT,"\n\n%s\nPrzewidywany tekst: %.2f%% · znaleziony: %.2f%%\nPróby audio: %d",
+        return String.format(Locale.ROOT,tr("\n\n%s\nPrzewidywany tekst: %.2f%% · znaleziony: %.2f%%\nPróby audio: %d","\n\n%s\nPredicted text: %.2f%% · found: %.2f%%\nAudio attempts: %d"),
             prior,100.0*predicted/Math.max(1,matcher.textLength),100.0*actual/Math.max(1,matcher.textLength),attempts);
     }
     private long wordDistance(Spoken word,long absolute){
@@ -193,7 +194,7 @@ final class BookSync {
             Anchor near=absolute-lo.time()<=hi.time()-absolute?lo:hi;
             int word=matcher.wordAt(near.offset());
             if(!matcher.book.isEmpty()&&matcher.book.get(word).offset()==near.offset())
-                return result(word,near.time(),"Zapisana pozycja"+textDiagnostic(initialPrior,predicted,near.offset(),0));
+                return result(word,near.time(),tr("Zapisana pozycja","Saved position")+textDiagnostic(initialPrior,predicted,near.offset(),0));
         }
         long[] offsets={-6000,-2000,-10000,2000,-14000,6000};
         Result fallback=null;long fallbackDistance=Long.MAX_VALUE;
@@ -203,7 +204,7 @@ final class BookSync {
             long at=clamp(absolute+offsets[i]);
             if(tried.contains(probeId(at)))continue;
             attempts++;
-            update.report(String.format(Locale.ROOT,"Słuchanie → czytanie: próba %d/%d\n%s\nPrzewidywany tekst: %.2f%%",attempts,offsets.length,initialPrior,100.0*predicted/Math.max(1,matcher.textLength)));
+            update.report(String.format(Locale.ROOT,tr("Słuchanie → czytanie: próba %d/%d\n%s\nPrzewidywany tekst: %.2f%%","Listening → reading: attempt %d/%d\n%s\nPredicted text: %.2f%%"),attempts,offsets.length,initialPrior,100.0*predicted/Math.max(1,matcher.textLength)));
             List<Spoken> words=probe(at);
             if(words.isEmpty())continue;
             ArrayList<String> tokens=new ArrayList<>();
@@ -231,14 +232,14 @@ final class BookSync {
                 return new Result(fallback.offset(),fallback.track(),fallback.ms(),fallback.phrase()+textDiagnostic(initialPrior,predicted,fallback.offset(),attempts));
         }
         if(fallback!=null&&fallbackDistance<=3000)
-            return new Result(fallback.offset(),fallback.track(),fallback.ms(),fallback.phrase()+"\nDopasowanie najbliższego potwierdzonego słowa"+textDiagnostic(initialPrior,predicted,fallback.offset(),attempts));
-        throw new IOException("Nie znaleziono jednoznacznego tekstu w pobliżu aktualnej pozycji audio.");
+            return new Result(fallback.offset(),fallback.track(),fallback.ms(),fallback.phrase()+tr("\nDopasowanie najbliższego potwierdzonego słowa","\nClosest verified word match")+textDiagnostic(initialPrior,predicted,fallback.offset(),attempts));
+        throw new IOException(tr("Nie znaleziono jednoznacznego tekstu w pobliżu aktualnej pozycji audio.","No unambiguous text match near the current audio position."));
     }
     private Result toAudio(int offset,int pageEnd)throws Exception{
-        if(matcher.book.isEmpty())throw new IOException("Brak tekstu książki");
+        if(matcher.book.isEmpty())throw new IOException(tr("Brak tekstu książki","No book text"));
         int target=matcher.wordAt(offset),targetOffset=matcher.book.get(target).offset();
         // Reuse a confirmed exact word position without loading Whisper.
-        for(Anchor a:anchors)if(a.offset()==targetOffset)return result(target,a.time(),"Zapisany punkt synchronizacji");
+        for(Anchor a:anchors)if(a.offset()==targetOffset)return result(target,a.time(),tr("Zapisany punkt synchronizacji","Saved synchronization point"));
         long guess=estimate(targetOffset);
         long step=Math.max(1000,timeline.total()/100);
         int ring=0;
@@ -269,7 +270,7 @@ final class BookSync {
                 if(candidate>=0&&candidate<timeline.total()&&!tried.contains(probeId(candidate)))at=candidate;
             }
             if(at==Long.MIN_VALUE)break;
-            update.report(String.format(Locale.ROOT,"Czytanie → słuchanie: próba %d/%d\n%s\nPrzewidywany start: %.2f%% · próbka: %.2f%%",attempt+1,MAX_ATTEMPTS,priorLabel(),100.0*guess/timeline.total(),100.0*at/timeline.total()));
+            update.report(String.format(Locale.ROOT,tr("Czytanie → słuchanie: próba %d/%d\n%s\nPrzewidywany start: %.2f%% · próbka: %.2f%%","Reading → listening: attempt %d/%d\n%s\nPredicted start: %.2f%% · sample: %.2f%%"),attempt+1,MAX_ATTEMPTS,priorLabel(),100.0*guess/timeline.total(),100.0*at/timeline.total()));
             List<Spoken> words=probe(at);
             SyncMatcher.Hit h=match(words,targetOffset);if(h==null)continue;
             remember(h,words);
@@ -285,13 +286,13 @@ final class BookSync {
                 if(pos<pageEnd&&pos<pageFallbackOffset){
                     pageFallbackOffset=pos;
                     pageFallback=result(first,words.get(h.audioWord()+first-h.bookWord()).start(),
-                        "Dopasowano fragment bieżącej strony: "+phrase(words,h));
+                        tr("Dopasowano fragment bieżącej strony: ","Matched passage on current page: ")+phrase(words,h));
                 }
             }
             if(pageFallback!=null&&attempt>=5&&pageFallbackOffset-targetOffset<100)return pageFallback;
         }
         if(pageFallback!=null)return pageFallback;
-        throw new IOException("Nie znaleziono początku bieżącego tekstu po "+MAX_ATTEMPTS+" próbach. Zapisane punkty pozwolą kontynuować wyszukiwanie. Sprawdź zgodność wydania audio i e-booka.");
+        throw new IOException(tr("Nie znaleziono początku bieżącego tekstu po ","Start of current text not found after ")+MAX_ATTEMPTS+tr(" próbach. Zapisane punkty pozwolą kontynuować wyszukiwanie. Sprawdź zgodność wydania audio i e-booka."," attempts. Saved anchors will help continue the search. Check that audiobook and e-book editions match."));
     }
     private String phrase(List<Spoken> w,SyncMatcher.Hit h){
         StringBuilder b=new StringBuilder();for(int i=0;i<Math.min(h.length(),10);i++){if(i>0)b.append(' ');b.append(w.get(h.audioWord()+i).text());}return b.toString();
