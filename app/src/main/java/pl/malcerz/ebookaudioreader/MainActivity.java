@@ -389,7 +389,7 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
         settingsPanel.addView(tabs);
         settingsBody=new FrameLayout(this);settingsPanel.addView(settingsBody,new LinearLayout.LayoutParams(-1,0,1));
         TextView coffee=new TextView(this);coffee.setText("☕  Postaw mi kawę");coffee.setGravity(android.view.Gravity.CENTER);coffee.setTextSize(14);
-        coffee.setTextColor(MaterialColors.getColor(this,com.google.android.material.R.attr.colorPrimary,0xff6650a4));
+        coffee.setTextColor(MaterialColors.getColor(this,androidx.appcompat.R.attr.colorPrimary,0xff6650a4));
         selectable(coffee);coffee.setOnClickListener(v->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://buycoffee.to/malcerz")));}catch(Exception e){Toast.makeText(this,"Brak przeglądarki",Toast.LENGTH_SHORT).show();}});
         settingsPanel.addView(coffee,new LinearLayout.LayoutParams(-1,Math.round(reader.dp(48))));
         root.addView(settingsPanel,new LinearLayout.LayoutParams(-1,0,1));
