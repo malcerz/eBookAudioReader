@@ -19,7 +19,7 @@ final class LastHeardSync {
     private static void check(AtomicBoolean stop)throws InterruptedException{
         if(stop.get())throw new InterruptedException(tr("Anulowano","Cancelled"));
     }
-    static File anchorFile(Context c,String key,Uri model,Uri track){
+    static File anchorFile(Context c,String key,Uri model,Uri track)throws Exception{
         String id=WhisperEngine.hash(key+":"+model+":"+BookSync.modelMetadata(c,model)+":"+track+":"+BookSync.modelMetadata(c,track));
         return new File(c.getFilesDir(),"sync-direct/"+id+".json");
     }
