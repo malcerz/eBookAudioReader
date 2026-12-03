@@ -81,3 +81,6 @@ Słuchanie → czytanie: bez procentu, kalibracji i skanowania długości całej
 
 ## 1.0.4
 EPUB i MOBI KF7: import ilustracji rastrowych i okładek, osobne pozycje układu bez zmiany offsetów tekstu; paginacja, przewijanie, skalowanie i trwały cache ilustracji. Okładki audiobooków z metadanych plików lub plików w folderze, osobny ekran podczas odtwarzania i MediaSession. Ponowny import tego samego tekstu zachowuje pozycję i kalibrację. SVG wektorowy i CSS wydawcy nieobsługiwane. Testy importu EPUB/MOBI i mapowania offsetów.
+
+## 1.0.5
+Aktualizator GitHub Releases: manifest update.json generowany z podpisanego APK, versionCode, SHA-256, rozmiar i certyfikat. JobScheduler sprawdza przy uruchomieniu i okresowo co godzinę, ustawienia PL/EN, kontrola Wi-Fi, PackageInstaller i obsługa potwierdzeń systemowych. Domyślnie automatyczna instalacja wyłączona.

@@ -55,7 +55,11 @@ Aby włączyć synchronizację, wskaż lokalny wielojęzyczny model Whisper GGML
 
 Dopasowanie jest potwierdzane rozpoznanymi słowami. Po synchronizacji audiobook pozostaje w pauzie. Zgodność wydań książki i audiobooka ma znaczenie; nie każde nagranie daje jednoznaczne dopasowanie.
 
-## 5. Język i pomoc
+## 5. Aktualizacje
+
+W ustawieniach otwórz Aktualizacje aplikacji. Domyślnie Czytacz sprawdza nowe wydania na GitHubie przy uruchomieniu i co godzinę w tle (Android może opóźnić sprawdzenie), pobiera APK wyłącznie przez Wi-Fi i nie instaluje go bez polecenia. Możesz włączyć automatyczną instalację. Przy pierwszym użyciu zezwól Czytaczowi na instalowanie aplikacji z tego źródła. Aktualizator porównuje versionCode, SHA-256, nazwę pakietu i certyfikat podpisu. Nie wymaga roota, ADB ani Shizuku. System może zażądać potwierdzenia instalacji; włącz powiadomienia o aktualizacjach. Automatyczna instalacja jest odłożona, gdy aplikacja jest otwarta, trwa import, synchronizacja, benchmark, pobieranie modelu lub tworzenie głosu. Domyślnie chroni też odtwarzanie audiobooka i TTS. Dostępne są ręczne sprawdzenie, pobranie i instalacja. Pierwszą wersję z aktualizatorem (1.0.5 lub nowszą) zainstaluj ręcznie.
+
+## 6. Język i pomoc
 
 W ustawieniach wybierz Polski lub English. Instrukcję można ponownie otworzyć z ustawień lub menu pod długim przytrzymaniem numeru strony/procentu. Nie usuwa to otwartej książki.
 

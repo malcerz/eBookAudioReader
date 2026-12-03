@@ -6,7 +6,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class UpdateJobService extends JobService {
     private final java.util.Map<JobParameters,AtomicBoolean> active=new java.util.HashMap<>();
     @Override public boolean onStartJob(JobParameters params){
-        if(!GitHubAutoUpdater.running.compareAndSet(false,true)){jobFinished(params,true);return false;}
+        if(!GitHubAutoUpdater.running.compareAndSet(false,true)){jobFinished(params,true);return true;}
         AtomicBoolean stop=new AtomicBoolean();active.put(params,stop);
         String mode=params.getExtras().getString("mode",GitHubAutoUpdater.AUTO);
         new Thread(()->{

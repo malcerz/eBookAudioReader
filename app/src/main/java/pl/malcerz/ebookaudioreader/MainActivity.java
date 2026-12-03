@@ -72,8 +72,25 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
     private int active;
     private boolean simulate, loading;
     private boolean showingGuide;
+    private static MainActivity currentActivity;
+    private boolean resumed,openUpdates;
+    static boolean updateAllowed(android.content.Context c,boolean manual,boolean idle){
+        MainActivity a=currentActivity;
+        if(a!=null&&(a.loading||a.syncStop!=null||(!manual&&a.resumed)))return false;
+        pl.czytacz.CzytaczApp app=(pl.czytacz.CzytaczApp)c.getApplicationContext();
+        if(app.getSpeech().getBench().getValue().getRunning()||app.getModels().getProgress().getValue()!=null||app.getVoices().getStatus().getValue().getBusy())return false;
+        if(idle&&(AudiobookService.isPlayingForUpdate()||ReaderTts.busy(c)))return false;
+        return !manual||a!=null&&a.resumed;
+    }
+    static boolean openUpdateConfirmation(Intent intent){
+        MainActivity a=currentActivity;
+        if(a==null||!a.resumed)return false;
+        try{a.startActivity(intent);return true;}catch(Exception e){return false;}
+    }
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        currentActivity=this;
+        openUpdates="pl.malcerz.ebookaudioreader.OPEN_UPDATES".equals(getIntent().getAction());
         restoreSettings=state==null?-1:state.getInt("settingsTab",-1);
         DynamicColors.applyToActivityIfAvailable(this);
         prefs=getSharedPreferences("reader",MODE_PRIVATE);
@@ -453,6 +470,8 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
         coffee.setTextColor(MaterialColors.getColor(this,androidx.appcompat.R.attr.colorPrimary,0xff6650a4));
         selectable(coffee);coffee.setOnClickListener(v->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://buycoffee.to/malcerz")));}catch(Exception e){Toast.makeText(this,tr("Brak przeglądarki","No browser available"),Toast.LENGTH_SHORT).show();}});
         TextView help=new TextView(this);help.setText(UiLanguage.tr("Instrukcja obsługi","User guide"));help.setGravity(android.view.Gravity.CENTER);selectable(help);help.setOnClickListener(v->showGuide());
+        TextView updates=new TextView(this);updates.setText(tr("Aktualizacje aplikacji","App updates"));updates.setGravity(android.view.Gravity.CENTER);selectable(updates);updates.setOnClickListener(v->UpdateSettings.show(this));
+        settingsPanel.addView(updates,new LinearLayout.LayoutParams(-1,Math.round(reader.dp(40))));
         settingsPanel.addView(help,new LinearLayout.LayoutParams(-1,Math.round(reader.dp(40))));
         settingsPanel.addView(coffee,new LinearLayout.LayoutParams(-1,Math.round(reader.dp(48))));
         root.addView(settingsPanel,new LinearLayout.LayoutParams(-1,0,1));
@@ -682,8 +701,9 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
         state.putInt("settingsTab",settingsPanel==null?-1:settingsTab);
         super.onSaveInstanceState(state);
     }
-    @Override protected void onResume(){super.onResume();WhisperJobs.preload(this);ttsUi.removeCallbacks(ttsTick);ttsUi.post(ttsTick);}
-    @Override protected void onPause(){ttsUi.removeCallbacks(ttsTick);super.onPause();}
+    @Override protected void onResume(){super.onResume();resumed=true;GitHubAutoUpdater.startup(this);WhisperJobs.preload(this);ttsUi.removeCallbacks(ttsTick);ttsUi.post(ttsTick);if(openUpdates){openUpdates=false;UpdateSettings.show(this);}}
+    @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);if("pl.malcerz.ebookaudioreader.OPEN_UPDATES".equals(intent.getAction())){if(resumed)UpdateSettings.show(this);else openUpdates=true;}}
+    @Override protected void onPause(){resumed=false;ttsUi.removeCallbacks(ttsTick);super.onPause();}
     @Override public void onBackPressed() {
         if(settingsPanel!=null){closeSettings();return;}
         if(controlsVisible) { controlsVisible=false; applyScreenMode(); }
@@ -917,6 +937,7 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
         return scroll;
     }
     @Override protected void onDestroy() {
+        if(currentActivity==this)currentActivity=null;
         ttsUi.removeCallbacks(ttsTick);
         clearSettingsBody();
         audioDialogRefresh=null;

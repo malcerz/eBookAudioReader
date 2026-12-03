@@ -55,7 +55,11 @@ To enable synchronization, select a local multilingual Whisper GGML model (.bin)
 
 Matches are verified against recognized words. The audiobook remains paused after synchronization. Matching editions matter; not every recording yields an unambiguous match.
 
-## 5. Language and help
+## 5. App updates
+
+Open App updates in settings. By default the reader checks GitHub at launch and hourly in the background (Android may delay checks), downloads APKs only on Wi-Fi, and does not install without a command. You can enable automatic installation. On first use, allow the reader to install apps from this source. Updates are validated by versionCode, SHA-256, package name and signing certificate. No root, ADB or Shizuku is required. Android may request installation confirmation; enable update notifications. Automatic installation is deferred while the app is open or importing, synchronizing, benchmarking, downloading a model or creating a voice. Audiobook and TTS playback are protected by default. Manual check, download and installation are also available. Install the first version with the updater (1.0.5 or later) manually.
+
+## 6. Language and help
 
 Choose Polski or English in settings. Reopen this guide from settings or the menu reached by long-pressing the page number/percentage. This does not delete the open book.
 

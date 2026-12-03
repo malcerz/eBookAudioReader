@@ -15,6 +15,8 @@ import java.util.concurrent.*;
 
 public final class AudiobookService extends Service {
     private static final String CHANNEL="audiobook";
+    private static AudiobookService activeService;
+    static boolean isPlayingForUpdate(){return activeService!=null&&activeService.playing();}
     private static final int NOTICE=408;
     private static final String PLAY="ebook.audio.play",PAUSE="ebook.audio.pause",NEXT="ebook.audio.next",PREV="ebook.audio.prev";
     record Track(String name,Uri uri){}
@@ -57,7 +59,7 @@ public final class AudiobookService extends Service {
         public void run(){if(player!=null&&ready){save();state();notifyListener();}ui.postDelayed(this,1000);}
     };
     @Override public void onCreate(){
-        super.onCreate();prefs=getSharedPreferences("audio",MODE_PRIVATE);
+        super.onCreate();activeService=this;prefs=getSharedPreferences("audio",MODE_PRIVATE);
         manager=(AudioManager)getSystemService(AUDIO_SERVICE);
         focus=new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
             .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
@@ -277,6 +279,7 @@ public final class AudiobookService extends Service {
     }
     private void refreshNotification(){if(foreground)getSystemService(NotificationManager.class).notify(NOTICE,notification());}
     @Override public void onDestroy(){
+        if(activeService==this)activeService=null;
         destroyed=true;coverGeneration++;coverWorker.shutdownNow();cover=null;
         save();ui.removeCallbacksAndMessages(null);serial++;scanner.shutdownNow();
         manager.abandonAudioFocusRequest(focus);releasePlayer();session.release();listener=null;super.onDestroy();

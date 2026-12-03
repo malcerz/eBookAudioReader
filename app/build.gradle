@@ -52,7 +52,7 @@ android {
         minSdk 29
         targetSdk 35
         versionCode (System.getenv('GITHUB_RUN_NUMBER') ? 1000 + Integer.parseInt(System.getenv('GITHUB_RUN_NUMBER')) : 4)
-        versionName '1.0.4'
+        versionName '1.0.5'
         buildConfigField 'String', 'ET_VERSION', '"1.5.1"'
         buildConfigField 'String', 'BUILD_COMMIT', '"' + (System.getenv('GITHUB_SHA') ?: 'local').take(7) + '"'
     }
