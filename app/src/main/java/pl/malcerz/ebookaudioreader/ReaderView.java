@@ -32,7 +32,10 @@ final class ReaderView extends View {
                        float top, float bottom, float extra, boolean hyphen) {}
     private record Fit(int end, boolean hyphen) {}
     private record Row(int start,float top) {}
-    private record Page(int end, List<Run> runs,List<Row> rows,float height) {}
+    private record Picture(int image,float left,float top,float right,float bottom) {}
+    private record Page(int end, List<Run> runs,List<Row> rows,float height,List<Picture> pictures) {
+        Page(int end,List<Run> runs,List<Row> rows,float height){this(end,runs,rows,height,java.util.Collections.emptyList());}
+    }
     private record Strip(int start,Page page,float origin) {}
     private final TextPaint paint = new TextPaint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
     private final Paint mask = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -44,7 +47,32 @@ final class ReaderView extends View {
     private final PolishHyphenator hyphenator;
     private final GestureDetector gestures;
     private List<Slots.Hole> actual = new ArrayList<>();
-    private String text = "";
+    private String text = "",plainText="";
+    private BookImages.Layout imageLayout=new BookImages.Layout("",java.util.Collections.emptyList());
+    private final java.util.Map<Integer,int[]> imageSizes=new java.util.HashMap<>();
+    private final android.util.LruCache<Integer,android.graphics.Bitmap> bitmaps=new android.util.LruCache<Integer,android.graphics.Bitmap>(24*1024*1024){
+        @Override protected int sizeOf(Integer id,android.graphics.Bitmap bitmap){return bitmap.getAllocationByteCount();}
+    };
+    private final Paint imagePaint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
+    private int[] imageSize(int index){
+        int[] old=imageSizes.get(index);if(old!=null)return old;
+        byte[] bytes=imageLayout.images.get(index).bytes();
+        android.graphics.BitmapFactory.Options options=new android.graphics.BitmapFactory.Options();options.inJustDecodeBounds=true;
+        android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.length,options);
+        int[] size={Math.max(1,options.outWidth),Math.max(1,options.outHeight)};
+        imageSizes.put(index,size);return size;
+    }
+    private android.graphics.Bitmap imageBitmap(int index){
+        android.graphics.Bitmap old=bitmaps.get(index);if(old!=null)return old;
+        byte[] bytes=imageLayout.images.get(index).bytes();int[] size=imageSize(index);
+        android.graphics.BitmapFactory.Options options=new android.graphics.BitmapFactory.Options();
+        int sample=1;while(Math.max(size[0],size[1])/(long)sample>2048||(long)(size[0]/sample)*(size[1]/sample)>2000000L)sample*=2;
+        options.inSampleSize=sample;
+        try{
+            android.graphics.Bitmap bitmap=android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.length,options);
+            if(bitmap!=null)bitmaps.put(index,bitmap);return bitmap;
+        }catch(RuntimeException|OutOfMemoryError ex){return null;}
+    }
     private int anchor;
     private int matchStart=-1,matchEnd=-1;
     private List<BookPages.Mark> publisherPages=java.util.Collections.emptyList();
@@ -99,24 +127,33 @@ final class ReaderView extends View {
     float dp(float v) { return v * getResources().getDisplayMetrics().density; }
     void setBook(String value,int offset) {setBook(value,offset,java.util.Collections.emptyList());}
     void setBook(String value, int offset,List<BookPages.Mark> marks) {
+        setBook(value,offset,marks,java.util.Collections.emptyList(),-1);
+    }
+    void setBook(String value,int offset,List<BookPages.Mark> marks,List<BookImages.Image> images,int restoredVisual){
         publisherPages=BookPages.normalize(marks,value.length());
-        text = value;
+        plainText=value;imageLayout=new BookImages.Layout(value,images);text=imageLayout.text;
+        imageSizes.clear();bitmaps.evictAll();
         matchStart=matchEnd=-1;
         breaks.setText(text); graphemes.setText(text); words.setText(text);
-        anchor = Math.max(0, Math.min(offset, Math.max(0, text.length()-1)));
+        int plain=Math.max(0,Math.min(offset,value.length()));
+        int visual=imageLayout.visual(plain,false);
+        if(restoredVisual>=0&&restoredVisual<text.length()&&imageLayout.plain(restoredVisual)==plain)visual=restoredVisual;
+        anchor = Math.max(0, Math.min(visual, Math.max(0, text.length()-1)));
         if (anchor > 0 && !graphemes.isBoundary(anchor)) anchor = graphemes.preceding(anchor);
         history.clear();
         changed();resetPageIndex();
     }
-    int getAnchor() { return anchor; }
-    String syncText(){return text;}
-    int visibleEnd(){ensurePage();return page.end();}
-    void jumpToSync(int offset){matchStart=matchEnd=-1;jumpTo(offset);}
-    int length() { return text.length(); }
+    int getAnchor() { return imageLayout.plain(anchor); }
+    int visualAnchor(){return anchor;}
+    String syncText(){return plainText;}
+    int visibleEnd(){ensurePage();return imageLayout.plain(page.end());}
+    void jumpToSync(int offset){matchStart=matchEnd=-1;jumpTo(imageLayout.visual(Math.max(0,Math.min(offset,plainText.length())),true));}
+    int length() { return plainText.length(); }
+    boolean hasContent(){return !text.isEmpty();}
     boolean hasPublisherPages(){return !publisherPages.isEmpty();}
     String pageLabel(){
         if(hasPublisherPages()){
-            int i=BookPages.floor(publisherPages,anchor);
+            int i=BookPages.floor(publisherPages,getAnchor());
             return i<0?"—":publisherPages.get(i).label();
         }
         int i=java.util.Collections.binarySearch(screenStarts,anchor);
@@ -129,7 +166,7 @@ final class ReaderView extends View {
     }
     boolean jumpPage(String label){
         int target=-1;
-        if(hasPublisherPages())target=BookPages.byLabel(publisherPages,label);
+        if(hasPublisherPages()){int plain=BookPages.byLabel(publisherPages,label);if(plain>=0)target=imageLayout.visual(plain,false);}
         else try{
             int n=Integer.parseInt(label.trim());
             if(n>=1&&n<=screenStarts.size())target=screenStarts.get(n-1);
@@ -164,13 +201,13 @@ final class ReaderView extends View {
     }
     @Override protected void onDetachedFromWindow(){removeCallbacks(indexTask);super.onDetachedFromWindow();}
     double progressPercent() {
-        return text.isEmpty()?0:100.0*anchor/text.length();
+        return text.isEmpty()?0:plainText.isEmpty()?100.0*anchor/text.length():100.0*getAnchor()/plainText.length();
     }
     private void jumpTo(int offset) {
         int clamped=Math.max(0,Math.min(offset,Math.max(0,text.length()-1)));
         if(clamped>0&&!graphemes.isBoundary(clamped))clamped=graphemes.preceding(clamped);
         anchor=clamped;
-        history.clear();changed();listener.position(anchor);
+        history.clear();changed();listener.position(getAnchor());
     }
     void jumpPercent(double percent) {
         matchStart=matchEnd=-1;
@@ -185,24 +222,25 @@ final class ReaderView extends View {
             }
             jumpTo(cursor);return;
         }
-        int target=(int)Math.floor(text.length()*percent/100.0);
+        int target=plainText.isEmpty()?(int)Math.floor(text.length()*percent/100.0):imageLayout.visual((int)Math.floor(plainText.length()*percent/100.0),false);
         if(target>0&&target<text.length()&&!words.isBoundary(target)){
             int start=words.preceding(target);if(start!=BreakIterator.DONE)target=start;
         }
         jumpTo(target);
     }
     int findText(String query,int from,boolean forward) {
-        return ReadingPosition.find(text,query,from,forward);
+        return ReadingPosition.find(plainText,query,from,forward);
     }
     void showSpeech(int start,int end) {
-        if(start<0||start>=text.length())return;
+        if(start<0||start>=plainText.length())return;
+        start=imageLayout.visual(start,true);end=imageLayout.visual(Math.min(plainText.length(),end),false);
         ensurePage();
         matchStart=start;matchEnd=Math.min(text.length(),end);
         if(start<anchor||start>=page.end())jumpTo(start);else invalidate();
     }
     void showMatch(int start,int length) {
-        matchStart=start;matchEnd=Math.min(text.length(),start+length);
-        int target=start;
+        matchStart=imageLayout.visual(start,true);matchEnd=imageLayout.visual(Math.min(plainText.length(),start+length),false);
+        int target=matchStart;
         if(target>0&&!words.isBoundary(target)){
             int before=words.preceding(target);if(before!=BreakIterator.DONE)target=before;
         }
@@ -316,6 +354,7 @@ final class ReaderView extends View {
     private Page layout(int start,int limit,boolean useHoles,int width,int height,List<Slots.Hole> rawHoles) {
         List<Run> runs = new ArrayList<>();
         List<Row> rows = new ArrayList<>();
+        List<Picture> pictures=new ArrayList<>();
         if(profile==null || width==0 || height==0) return new Page(start,runs,rows,0);
         configure();
         Paint.FontMetrics fm=paint.getFontMetrics();
@@ -333,6 +372,28 @@ final class ReaderView extends View {
         int pos=ParagraphSpacing.skip(text,start,limit);
         float extent=0;
         for(float y=top; y+glyphHeight<=bottom+.01f && pos<limit; y+=step) {
+            pos=skipSpaces(pos);
+            if(pos>=limit)break;
+            int image=imageLayout.indexAt(pos);
+            if(image>=0){
+                int[] dimensions=imageSize(image);
+                float imageTop=y;
+                // Keep illustrations clear of physical camera cutouts.
+                for(Slots.Hole hole:holes)if(hole.left()<right&&hole.right()>left&&hole.bottom()+dp(profile.clearance)>imageTop)
+                    imageTop=Math.max(imageTop,hole.bottom()+dp(profile.clearance));
+                float available=bottom-imageTop;
+                float fullHeight=Math.max(1,bottom-top);
+                float scale=Math.min((right-left)/dimensions[0],fullHeight/dimensions[1]);
+                float h=dimensions[1]*scale,w=dimensions[0]*scale;
+                if(h>available&&(!runs.isEmpty()||!pictures.isEmpty()))break;
+                if(available<=0){if(!runs.isEmpty()||!pictures.isEmpty())break;imageTop=y;available=Math.max(1,bottom-y);}
+                if(h>available){float factor=available/h;h*=factor;w*=factor;}
+                float x=(left+right-w)/2;
+                rows.add(new Row(pos,imageTop-top));pictures.add(new Picture(image,x,imageTop,x+w,imageTop+h));
+                pos=ParagraphSpacing.skip(text,pos+1,limit);
+                float next=imageTop+h+dp(4);
+                extent=next-top;y=next-step;continue;
+            }
             rows.add(new Row(pos,y-top));
             extent=y-top+step;
             List<Slots.Span> spans=Slots.forRow(left,right,y-fm.top+fm.ascent,y-fm.top+fm.descent,holes,dp(profile.clearance));
@@ -342,6 +403,7 @@ final class ReaderView extends View {
             if(text.charAt(pos)=='\n') { pos=ParagraphSpacing.skip(text,pos,limit); continue; }
             int paraEnd=text.indexOf('\n',pos);
             if(paraEnd<0) paraEnd=limit; else paraEnd=Math.min(paraEnd,limit);
+            paraEnd=imageLayout.nextAt(pos,paraEnd);
             boolean full=spans.size()==1 && spans.get(0).left()==left && spans.get(0).right()==right;
             for(Slots.Span span:spans) {
                 if(pos>=paraEnd) break;
@@ -383,11 +445,16 @@ final class ReaderView extends View {
                 }
             }
         }
-        return new Page(Math.min(pos,limit),runs,rows,extent);
+        return new Page(Math.min(pos,limit),runs,rows,extent,pictures);
     }
 
     private void ensurePage() { if(dirty) { page=layout(anchor); dirty=false; } }
     private void drawPage(Canvas canvas,Page p,float offset) {
+        for(Picture picture:p.pictures()){
+            if(picture.bottom()+offset<0||picture.top()+offset>getHeight())continue;
+            android.graphics.Bitmap bitmap=imageBitmap(picture.image());
+            if(bitmap!=null)canvas.drawBitmap(bitmap,null,new android.graphics.RectF(picture.left(),picture.top()+offset,picture.right(),picture.bottom()+offset),imagePaint);
+        }
         for(Run run:p.runs()) {
             if(run.bottom()+offset<0||run.top()+offset>getHeight()) continue;
             paint.setWordSpacing(dp(profile.words)+run.extra());
@@ -486,13 +553,13 @@ final class ReaderView extends View {
             if(distance<best) { best=distance;chosen=row.start(); }
         }
         anchor=Math.max(0,Math.min(chosen,Math.max(0,text.length()-1)));
-        history.clear(); changed(); listener.position(anchor);
+        history.clear(); changed(); listener.position(getAnchor());
     }
 
     private void next() {
         ensurePage();
         if(page.end()<=anchor || page.end()>=text.length()) return;
-        history.push(anchor); anchor=page.end(); changed(); listener.position(anchor);
+        history.push(anchor); anchor=page.end(); changed(); listener.position(getAnchor());
     }
     private void previous() {
         if(anchor<=0) return;
@@ -509,7 +576,7 @@ final class ReaderView extends View {
             }
             anchor=cursor;
         }
-        changed(); listener.position(anchor);
+        changed(); listener.position(getAnchor());
     }
     private void selectWord(float x,float y) {
         ensurePage();
@@ -522,7 +589,7 @@ final class ReaderView extends View {
             at=Math.min(run.end()-1,Math.max(run.start(),at));
             int a=words.preceding(at+1), b=words.following(at);
             if(a!=BreakIterator.DONE && b!=BreakIterator.DONE && b>a)
-                listener.word(text.substring(a,b),a,b);
+                if(imageLayout.plain(b)>imageLayout.plain(a))listener.word(plainText.substring(imageLayout.plain(a),imageLayout.plain(b)),imageLayout.plain(a),imageLayout.plain(b));
             break;
         }
         paint.setWordSpacing(dp(profile.words));

@@ -206,7 +206,7 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
         if(reader==null)return;
         if(!loading&&ReaderTts.isBook(this,audioBookKey)&&ReaderTts.busy(this)){
             int a=ReaderTts.wordStart(this),b=ReaderTts.wordEnd(this);
-            if(a>=0&&b>a&&a!=spokenOffset){spokenOffset=a;reader.showSpeech(a,b);if(!showingGuide)prefs.edit().putInt("offset",a).apply();}
+            if(a>=0&&b>a&&a!=spokenOffset){spokenOffset=a;reader.showSpeech(a,b);if(!showingGuide)prefs.edit().putInt("offset",a).remove("visualOffset").apply();}
         }
         String error=ReaderTts.error(this);
         if(error!=null&&(settingsPanel==null||settingsTab!=0)){ReaderTts.clearError(this);new MaterialAlertDialogBuilder(this).setTitle(tr("Czytanie na głos","Read aloud")).setMessage(error).setPositiveButton("OK",null).show();}
@@ -447,7 +447,7 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
         updateProgress();
     }
     private void positionDialog() {
-        if(loading||reader.length()==0) return;
+        if(loading||!reader.hasContent()) return;
         LinearLayout panel=new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         int pad=Math.round(reader.dp(16));panel.setPadding(pad,pad,pad,pad);
@@ -637,19 +637,21 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
         if(controlsVisible) { controlsVisible=false; applyScreenMode(); }
         else super.onBackPressed();
     }
-    @Override public void position(int offset) { if(!showingGuide)prefs.edit().putInt("offset",offset).apply(); updateProgress(); }
+    @Override public void position(int offset) { if(!showingGuide)prefs.edit().putInt("offset",offset).putInt("visualOffset",reader.visualAnchor()).apply(); updateProgress(); }
     @Override public void word(String word,int start,int end) {
         Toast.makeText(this,word+" ["+start+"–"+end+")",Toast.LENGTH_SHORT).show();
     }
     private void loadSaved(File file) {
         loading=true;
-        int pos=prefs.getInt("offset",0);
+        int pos=prefs.getInt("offset",0),visual=prefs.getInt("visualOffset",-1);
         io.execute(() -> {
             try {
                 String s=decode(Files.readAllBytes(file.toPath()));
                 java.util.List<BookPages.Mark> marks=BookPages.load(new File(getFilesDir(),"book.pages"),s);
+                java.util.List<BookImages.Image> images=BookImages.load(new File(getFilesDir(),"book.images"),s);
+                if(s.isEmpty()&&images.isEmpty())throw new IOException(tr("Książka nie zawiera treści.","Book has no content."));
                 String key=audioKey(s);
-                runOnUiThread(() -> { if(!isDestroyed()){ showingGuide=false; reader.setBook(s,pos,marks); setAudioBook(key); loading=false; updateProgress(); restoreSettingsIfNeeded(); } });
+                runOnUiThread(() -> { if(!isDestroyed()){ showingGuide=false; reader.setBook(s,pos,marks,images,visual); setAudioBook(key); loading=false; updateProgress(); restoreSettingsIfNeeded(); } });
             } catch(Exception e) { error(e); }
         });
     }
@@ -658,7 +660,7 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
                 .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString();
         if(s.startsWith("\ufeff")) s=s.substring(1);
         s=s.replace("\r\n","\n").replace('\r','\n');
-        if(s.trim().isEmpty()) throw new IOException(tr("Plik nie zawiera tekstu.","File contains no text."));
+
         return s;
     }
     private void error(Exception e) {
@@ -734,12 +736,15 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
                 String key=audioKey(s);
                 File pageTmp=new File(getFilesDir(),"book.pages.tmp");
                 BookPages.save(pageTmp,book);
+                File imageTmp=new File(getFilesDir(),"book.images.tmp");
+                BookImages.save(imageTmp,s,book.images());
                 Files.write(tmp.toPath(),s.getBytes(StandardCharsets.UTF_8));
                 Files.move(tmp.toPath(),new File(getFilesDir(),"book.txt").toPath(),
                     java.nio.file.StandardCopyOption.REPLACE_EXISTING);
                 Files.move(pageTmp.toPath(),new File(getFilesDir(),"book.pages").toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                Files.move(imageTmp.toPath(),new File(getFilesDir(),"book.images").toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
                 runOnUiThread(() -> { if(!isDestroyed()) {
-                    searchOffset=-1; lastSearch=""; showingGuide=false;reader.setBook(s,0,book.marks()); setAudioBook(key); position(0); loading=false; controlsVisible=false; applyScreenMode();
+                    searchOffset=-1; lastSearch=""; showingGuide=false;reader.setBook(s,0,book.marks(),book.images(),-1); setAudioBook(key); position(reader.getAnchor()); loading=false; controlsVisible=false; applyScreenMode();
                 }});
             } catch(Exception e) { tmp.delete(); error(e); }
             finally { source.delete(); }
