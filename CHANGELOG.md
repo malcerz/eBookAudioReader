@@ -84,3 +84,6 @@ EPUB i MOBI KF7: import ilustracji rastrowych i okładek, osobne pozycje układu
 
 ## 1.0.5
 Aktualizator GitHub Releases: manifest update.json generowany z podpisanego APK, versionCode, SHA-256, rozmiar i certyfikat. JobScheduler sprawdza przy uruchomieniu i okresowo co godzinę, ustawienia PL/EN, kontrola Wi-Fi, PackageInstaller i obsługa potwierdzeń systemowych. Domyślnie automatyczna instalacja wyłączona.
+
+## 1.0.6
+Microsoft Azure Neural REST TTS (Marek, Zofia, Agnieszka), region i klucz API szyfrowany Android Keystore, lokalny limit znaków 500000/miesiąc UTC, tempo i pitch, bufor audio i przybliżone podświetlanie słów. Benchmark online wyłączony. Instrukcja PL/EN.

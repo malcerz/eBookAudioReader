@@ -44,6 +44,12 @@ Reverb oferuje CPU INT8 oraz Vulkan INT4 (wymaga kompatybilnego GPU i sterownika
 
 Benchmark modelu mierzy szybkość syntezy i energię telefonu bez odtwarzania dźwięku. Odłącz ładowarkę i zachowaj stałą jasność ekranu. Benchmark wątków porównuje konfiguracje CPU; nie dotyczy Vulkan.
 
+### Microsoft Azure Neural (online)
+
+W ustawieniach TTS wybierz Microsoft Azure Neural. Utwórz zasób Speech w portalu https://portal.azure.com (np. plan F0), skopiuj klucz z Keys and Endpoint oraz kod regionu (np. westeurope), zapisz je w aplikacji i wybierz Marek, Zofia lub Agnieszka. Odsłuchaj próbkę. Czytany tekst trafia do Microsoft przez HTTPS; klucz jest szyfrowany za pomocą Android Keystore i nie trafia do repozytorium ani eksportu modeli. Tempo i wysokość głosu są regulowane. Podświetlanie słów korzysta z istniejącego przybliżonego timingu Czytacza. Odtwarzanie działa również przy wygaszonym ekranie.
+
+Domyślny lokalny limit to 500 000 znaków na miesiąc UTC, odpowiadający typowemu darmowemu limitowi standardowych głosów w F0. To zabezpieczenie lokalne, nie stan rozliczeń Azure; liczy także nieudane próby i syntezę do bufora. Nie uwzględnia zużycia innych aplikacji ani wszystkich zasad rozliczeń. Zweryfikuj plan i rzeczywiste zużycie w Azure. Można zmienić limit (0 oznacza brak lokalnego limitu). Po jego przekroczeniu lub przy błędzie sieci aplikacja zatrzymuje syntezę; wybierz lokalny silnik i kontynuuj. Benchmark sieciowy jest wyłączony.
+
 ## 4. Audiobook i synchronizacja
 
 Otwórz e-book, wybierz ikonę słuchawek lub zakładkę Audiobook, a następnie wskaż folder z nagraniami tej samej książki. Pliki z podfolderów są sortowane naturalnie. Możesz wybrać rozdział, przewijać nagranie i zmieniać prędkość. Prawy przycisk Play/Pauza steruje audiobookiem niezależnie od TTS. Oba źródła nie grają równocześnie. Podczas słuchania wyświetlana jest okładka z metadanych bieżącego pliku lub pierwszego pliku, a w razie ich braku z pliku cover.jpg, folder.png lub podobnego w głównym folderze audiobooka. Okładka trafia też do powiadomienia i systemowych kontrolek multimediów. Dotknij okładki, aby wrócić do tekstu bez zatrzymania audio; przywróć ją z menu audiobooka.

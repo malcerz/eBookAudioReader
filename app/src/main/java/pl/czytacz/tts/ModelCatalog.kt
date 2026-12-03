@@ -21,6 +21,7 @@ enum class EngineType(val label: String) {
     SUPERTONIC("Supertonic 3 (sherpa-onnx)"),
     PIPER("Piper (sherpa-onnx)"),
     REVERB("Reverb (ExecuTorch CPU / Vulkan)"),
+    AZURE("Microsoft Azure Neural (online)"),
 }
 
 object ModelCatalog {

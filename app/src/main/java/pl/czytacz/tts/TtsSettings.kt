@@ -16,6 +16,9 @@ data class TtsSettings(
     val piperThreads: Int = 4,
     val supertonicThreads: Int = 4,
     val reverbThreads: Int = 0,
+    val azureRegion: String = "westeurope",
+    val azureVoice: String = "pl-PL-MarekNeural",
+    val azureLimit: Int = 500000,
 ) {
     companion object {
         private const val PREFS = "tts_settings"
@@ -36,6 +39,9 @@ data class TtsSettings(
                 piperThreads = p.getInt("piperThreads",4).coerceIn(1,8),
                 supertonicThreads = p.getInt("supertonicThreads",4).coerceIn(1,8),
                 reverbThreads = p.getInt("reverbThreads",0).coerceIn(0,8),
+                azureRegion = p.getString("azureRegion",d.azureRegion) ?: d.azureRegion,
+                azureVoice = p.getString("azureVoice",d.azureVoice)?.takeIf{it in AzureConfig.voices} ?: d.azureVoice,
+                azureLimit = p.getInt("azureLimit",500000).coerceIn(0,100000000),
             )
         }
     }
@@ -55,6 +61,9 @@ data class TtsSettings(
             .putInt("piperThreads",piperThreads)
             .putInt("supertonicThreads",supertonicThreads)
             .putInt("reverbThreads",reverbThreads)
+            .putString("azureRegion",azureRegion)
+            .putString("azureVoice",azureVoice)
+            .putInt("azureLimit",azureLimit)
             .apply()
     }
 
@@ -64,6 +73,7 @@ data class TtsSettings(
 
     /** Identifies the loaded voice, so a change of settings reloads the engine. */
     fun engineKey(): String = when (engine) {
+        EngineType.AZURE -> "azure:$azureRegion:$azureVoice:$azureLimit"
         EngineType.SYSTEM -> "system:$systemEngine:$systemVoice"
         EngineType.PIPER -> "piper:$piperModel:$piperThreads"
         EngineType.SUPERTONIC -> "supertonic:$supertonicSpeaker:$supertonicSteps:$supertonicThreads"

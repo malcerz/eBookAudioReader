@@ -44,6 +44,12 @@ Reverb offers CPU INT8 and Vulkan INT4 (requires a compatible GPU and Vulkan dri
 
 The model benchmark measures synthesis speed and phone energy without playing audio. Unplug the charger and keep screen brightness constant. The thread benchmark compares CPU configurations; it does not apply to Vulkan.
 
+### Microsoft Azure Neural (online)
+
+In TTS settings select Microsoft Azure Neural. Create a Speech resource at https://portal.azure.com (e.g. F0), copy its key from Keys and Endpoint and its region code (e.g. westeurope), save them in the app, and choose Marek, Zofia or Agnieszka. Play a sample. Spoken text is sent to Microsoft over HTTPS; the key is encrypted using Android Keystore and excluded from repositories and model exports. Speed and pitch are adjustable. Word highlighting uses the reader's existing approximate timings. Screen-off playback is supported.
+
+The default local guard is 500,000 characters per UTC month, corresponding to the typical free standard-voice quota in F0. This is local protection, not Azure billing information; it includes failed attempts and buffered synthesis, but excludes other apps and does not reproduce all billing rules. Verify your plan and actual usage in Azure. The limit can be adjusted (0 disables it). On quota or network errors synthesis stops; select a local engine and resume. Network benchmarking is disabled.
+
 ## 4. Audiobooks and synchronization
 
 Open the e-book, select the headphones icon or Audiobook tab, then choose the folder containing recordings of the same book. Files in subfolders are naturally sorted. Select a chapter, seek and adjust playback speed. The right Play/Pause button controls the audiobook independently of TTS. The two sources do not play simultaneously. While listening, the cover is extracted from the current or first audio file, or from cover.jpg, folder.png or similar files in the audiobook's root folder. Artwork also appears in notifications and system media controls. Tap the cover to return to the text without stopping audio; restore it from the audiobook menu.

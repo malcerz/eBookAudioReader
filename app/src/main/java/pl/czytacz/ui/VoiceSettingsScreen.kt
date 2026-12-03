@@ -123,10 +123,11 @@ fun VoiceSettingsScreen(app: CzytaczApp, embedded: Boolean = false, onBack: () -
             Spacer(Modifier.height(8.dp))
             Text(tr("Tempo: ","Speed: ") + "${"%.2f".format(settings.speed)}×")
             Slider(value = settings.speed, onValueChange = { update(settings.copy(speed = it)) }, valueRange = 0.5f..2.5f)
-            if (settings.engine == EngineType.SYSTEM) {
+            if (settings.engine == EngineType.SYSTEM || settings.engine == EngineType.AZURE) {
                 Text(tr("Wysokość głosu: ","Pitch: ") + "${"%.2f".format(settings.pitch)}")
                 Slider(value = settings.pitch, onValueChange = { update(settings.copy(pitch = it)) }, valueRange = 0.5f..2f)
             }
+            if(settings.engine==EngineType.AZURE) AzureSection(app,settings,::update)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(enabled = !voiceCreation.busy && !benchmark.running, onClick = {
                     val book = Book(tr("Próbka","Sample"), "", listOf(Chapter(tr("Próbka","Sample"), SAMPLE, false)))
@@ -134,7 +135,7 @@ fun VoiceSettingsScreen(app: CzytaczApp, embedded: Boolean = false, onBack: () -
                 }) { Text(if (speech.loading) tr("Ładowanie…","Loading…") else tr("Odsłuchaj próbkę","Play sample")) }
                 OutlinedButton(onClick = { app.speech.stop() }) { Text("Stop") }
             }
-            if (settings.engine != EngineType.SYSTEM) {
+            if (settings.engine != EngineType.SYSTEM && settings.engine != EngineType.AZURE) {
                 if(!settings.isVulkan()) {
                 Text(tr("Wątki CPU: ","CPU threads: ")+(if(settings.threads()==0) "auto" else settings.threads().toString()))
                 Slider(value=settings.threads().toFloat().coerceAtLeast(if(settings.engine==EngineType.REVERB) 0f else 1f), onValueChange={update(settings.withThreads(it.toInt()))}, valueRange=(if(settings.engine==EngineType.REVERB) 0f else 1f)..8f, steps=if(settings.engine==EngineType.REVERB) 7 else 6, enabled=!benchmark.running && !speech.speaking && !speech.loading)
@@ -183,6 +184,7 @@ fun VoiceSettingsScreen(app: CzytaczApp, embedded: Boolean = false, onBack: () -
             HorizontalDivider(Modifier.padding(vertical = 12.dp))
 
             when (settings.engine) {
+                EngineType.AZURE -> Unit
                 EngineType.SYSTEM -> SystemSection(app, settings, ::update)
                 EngineType.SUPERTONIC -> {
                     val v = ModelCatalog.supertonic.first()
