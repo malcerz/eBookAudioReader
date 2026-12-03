@@ -6,7 +6,9 @@ import java.security.MessageDigest;
 
 final class BookPages {
     record Mark(int offset,String label) {}
-    record Book(String text,List<Mark> marks) {}
+    record Book(String text,List<Mark> marks,List<BookImages.Image> images) {
+        Book(String text,List<Mark> marks){this(text,marks,Collections.emptyList());}
+    }
     private BookPages(){}
     static List<Mark> normalize(List<Mark> raw,int length) {
         TreeMap<Integer,Mark> sorted=new TreeMap<>();

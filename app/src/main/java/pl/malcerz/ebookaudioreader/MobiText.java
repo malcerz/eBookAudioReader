@@ -66,7 +66,45 @@ final class MobiText {
         Charset charset;
         try { charset=code==65001?StandardCharsets.UTF_8:Charset.forName("windows-"+code); }
         catch(IllegalArgumentException ex) { throw new IOException("Nieobsługiwane kodowanie MOBI: "+code); }
-        return BookImporter.htmlBook(new String(result,charset));
+        // MOBI header offset 0x6c (absolute record offset): first image record.
+        long imageBase=headerLength>=96&&head.length>=112?u32(head,108):0xffffffffL;
+        BookPages.Book book=BookImporter.htmlBook(new String(result,charset),element->{
+            if(imageBase<count+1||imageBase>=n)return null;
+            String value=element.attr("recindex");
+            if(value.isEmpty()){
+                String src=element.attr("src");
+                if(src.matches("(?i)kindle:embed:[0-9a-v]+(?:[?].*)?")){
+                    try{value=Integer.toString(Integer.parseInt(src.substring(13).split("[?]",2)[0],32));}catch(NumberFormatException ignored){}
+                }
+            }
+            try{
+                long idx=imageBase+Long.parseLong(value)-1;
+                if(idx<imageBase||idx>=n||offsets[(int)idx+1]-offsets[(int)idx]>BookImages.MAX_IMAGE)return null;
+                return record(all,offsets,(int)idx);
+            }catch(NumberFormatException ex){return null;}
+        });
+        // EXTH 201 is the zero-based cover offset relative to first image record.
+        if(imageBase>=count+1&&imageBase<n&&magic(head,16+headerLength,"EXTH")){
+            int ex=16+headerLength;
+            if(ex+12<=head.length){
+                long sizeEx=u32(head,ex+4),entries=u32(head,ex+8);
+                long endEx=Math.min(head.length,ex+sizeEx);int at=ex+12;
+                for(long j=0;j<entries&&at+8<=endEx;j++){
+                    long type=u32(head,at),len=u32(head,at+4);if(len<8||at+len>endEx)break;
+                    if(type==201&&len>=12){
+                        long idx=imageBase+u32(head,at+8);
+                        if(idx>=imageBase&&idx<n&&offsets[(int)idx+1]-offsets[(int)idx]<=BookImages.MAX_IMAGE){
+                            byte[] cover=record(all,offsets,(int)idx);boolean duplicate=false;
+                            for(BookImages.Image img:book.images())if(Arrays.equals(cover,img.bytes())){duplicate=true;break;}
+                            if(!duplicate){ArrayList<BookImages.Image> imgs=new ArrayList<>();BookImages.add(imgs,0,cover);for(BookImages.Image img:book.images())BookImages.add(imgs,img.offset(),img.bytes());book=new BookPages.Book(book.text(),book.marks(),imgs);}
+                        }
+                        break;
+                    }
+                    at+=(int)len;
+                }
+            }
+        }
+        return book;
     }
     static byte[] strip(byte[] a,int flags) throws IOException {
         int end=a.length;
