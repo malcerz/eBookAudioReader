@@ -27,12 +27,12 @@ final class BookSync {
         update.report(tr("Odczyt długości wszystkich plików audio…","Reading duration of all audio files…"));timeline=new SyncTimeline(c,tracks,stop);
         dir=new File(c.getFilesDir(),"sync/"+WhisperEngine.hash(key+":"+timeline.identity+":"+model+":"+modelMetadata(c,model)));
         if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException(tr("Nie można zapisać synchronizacji","Cannot save synchronization"));
-        loadAnchors();loadCalibration();
+        loadAnchors();loadCalibration();loadDirectAnchors(key);
     }
     static Result run(Context c,String key,String text,int offset,int pageEnd,List<AudiobookService.Track> tracks,
                       int track,long ms,Uri model,boolean toAudio,AtomicBoolean stop,Update update)throws Exception{
-        BookSync s=new BookSync(c,key,text,tracks,model,stop,update);
-        return toAudio?s.toAudio(offset,pageEnd):s.toText(s.timeline.absolute(track,ms));
+        if(!toAudio)return LastHeardSync.run(c,key,text,tracks,track,ms,model,stop,update);
+        return new BookSync(c,key,text,tracks,model,stop,update).toAudio(offset,pageEnd);
     }
     static Calibration calibrate(Context c,String key,String text,List<AudiobookService.Track> tracks,Uri model,
                       AtomicBoolean stop,Update update)throws Exception{
@@ -120,7 +120,7 @@ final class BookSync {
         if(whisper!=null)return;
         check();whisper=WhisperResident.acquire(context,model,stop,update);check();
     }
-    private static String modelMetadata(Context c,Uri uri){
+    static String modelMetadata(Context c,Uri uri){
         try(android.database.Cursor cur=c.getContentResolver().query(uri,new String[]{android.provider.OpenableColumns.SIZE,android.provider.DocumentsContract.Document.COLUMN_LAST_MODIFIED},null,null,null)){
             if(cur!=null&&cur.moveToFirst())return cur.getLong(0)+":"+cur.getLong(1);
         }catch(Exception ignored){}
@@ -174,66 +174,26 @@ final class BookSync {
         return new Result(matcher.book.get(word).offset(),p.track(),p.ms(),phrase);
     }
     private String priorLabel(){return calibrationFirst!=null&&calibrationSecond!=null?tr("Kalibracja 2/2 + mapa","Calibration 2/2 + map"):anchors.isEmpty()?tr("Bez kalibracji (procent)","No calibration (percentage)"):tr("Mapa punktów (bez pełnej kalibracji)","Anchor map (no full calibration)");}
-    private String textDiagnostic(String prior,int predicted,int actual,int attempts){
-        return String.format(Locale.ROOT,tr("\n\n%s\nPrzewidywany tekst: %.2f%% · znaleziony: %.2f%%\nPróby audio: %d","\n\n%s\nPredicted text: %.2f%% · found: %.2f%%\nAudio attempts: %d"),
-            prior,100.0*predicted/Math.max(1,matcher.textLength),100.0*actual/Math.max(1,matcher.textLength),attempts);
-    }
-    private long wordDistance(Spoken word,long absolute){
-        return absolute<word.start()?word.start()-absolute:absolute>word.end()?absolute-word.end():0;
-    }
-    private Result toText(long absolute)throws Exception{
-        int predicted=expectedText(absolute);
-        String initialPrior=priorLabel();
-        // Reuse a very close pair of already verified words when they bound this instant.
-        Anchor lo=null,hi=null;
-        for(Anchor a:anchors){
-            if(a.time()<=absolute&&(lo==null||a.time()>lo.time()))lo=a;
-            if(a.time()>=absolute&&(hi==null||a.time()<hi.time()))hi=a;
+    // Direct listening matches are stored in local track time; import them into
+    // the original global timeline only when reverse synchronization needs it.
+    private void loadDirectAnchors(String key){
+        for(int i=0;i<timeline.tracks.size();i++){
+            try{
+                File f=LastHeardSync.anchorFile(context,key,model,timeline.tracks.get(i).uri());
+                if(!f.isFile())continue;
+                JSONArray arr=new JSONArray(new String(java.nio.file.Files.readAllBytes(f.toPath()),java.nio.charset.StandardCharsets.UTF_8));
+                long duration=timeline.starts[i+1]-timeline.starts[i];
+                for(int j=0;j<arr.length();j++){
+                    JSONArray row=arr.getJSONArray(j);
+                    int offset=row.getInt(0);long local=row.getLong(1);
+                    if(offset<0||offset>=matcher.textLength||local<0||local>=duration)continue;
+                    long time=timeline.starts[i]+local;
+                    Anchor lo=lower(offset),hi=upper(offset);
+                    if(lo!=null&&lo.offset()==offset||lo!=null&&time<lo.time()||hi!=null&&time>hi.time())continue;
+                    anchors.add(new Anchor(offset,time));
+                }
+            }catch(Exception ignored){}
         }
-        if(lo!=null&&hi!=null&&hi.time()-lo.time()<=1200&&hi.offset()>=lo.offset()){
-            Anchor near=absolute-lo.time()<=hi.time()-absolute?lo:hi;
-            int word=matcher.wordAt(near.offset());
-            if(!matcher.book.isEmpty()&&matcher.book.get(word).offset()==near.offset())
-                return result(word,near.time(),tr("Zapisana pozycja","Saved position")+textDiagnostic(initialPrior,predicted,near.offset(),0));
-        }
-        long[] offsets={-6000,-2000,-10000,2000,-14000,6000};
-        Result fallback=null;long fallbackDistance=Long.MAX_VALUE;
-        int attempts=0;
-        for(int i=0;i<offsets.length;i++){
-            check();
-            long at=clamp(absolute+offsets[i]);
-            if(tried.contains(probeId(at)))continue;
-            attempts++;
-            update.report(String.format(Locale.ROOT,tr("Słuchanie → czytanie: próba %d/%d\n%s\nPrzewidywany tekst: %.2f%%","Listening → reading: attempt %d/%d\n%s\nPredicted text: %.2f%%"),attempts,offsets.length,initialPrior,100.0*predicted/Math.max(1,matcher.textLength)));
-            List<Spoken> words=probe(at);
-            if(words.isEmpty())continue;
-            ArrayList<String> tokens=new ArrayList<>();
-            int nearest=0;
-            for(int j=0;j<words.size();j++){
-                tokens.add(words.get(j).text());
-                if(wordDistance(words.get(j),absolute)<wordDistance(words.get(nearest),absolute))nearest=j;
-            }
-            // The globally unique alignment is chosen first, then its verified word
-            // nearest playback is used. Keep all corroborated runs in the map.
-            SyncMatcher.Hit h=matcher.find(tokens,expectedText(at));
-            if(h==null)continue;
-            remember(h,words);
-            SyncMatcher.Hit local=matcher.nearVerifiedRun(h,tokens,nearest);
-            if(local.audioWord()!=h.audioWord())remember(local,words);
-            for(int j=0;j<local.length();j++){
-                Spoken w=words.get(local.audioWord()+j);
-                long distance=wordDistance(w,absolute);
-                if(distance>=fallbackDistance)continue;
-                int word=local.bookWord()+j;
-                fallbackDistance=distance;
-                fallback=result(word,w.start(),phrase(words,h));
-            }
-            if(fallback!=null&&fallbackDistance<=750)
-                return new Result(fallback.offset(),fallback.track(),fallback.ms(),fallback.phrase()+textDiagnostic(initialPrior,predicted,fallback.offset(),attempts));
-        }
-        if(fallback!=null&&fallbackDistance<=3000)
-            return new Result(fallback.offset(),fallback.track(),fallback.ms(),fallback.phrase()+tr("\nDopasowanie najbliższego potwierdzonego słowa","\nClosest verified word match")+textDiagnostic(initialPrior,predicted,fallback.offset(),attempts));
-        throw new IOException(tr("Nie znaleziono jednoznacznego tekstu w pobliżu aktualnej pozycji audio.","No unambiguous text match near the current audio position."));
     }
     private Result toAudio(int offset,int pageEnd)throws Exception{
         if(matcher.book.isEmpty())throw new IOException(tr("Brak tekstu książki","No book text"));
@@ -325,7 +285,7 @@ final class BookSync {
             for(int i=0;i<a.length();i++){JSONArray row=a.getJSONArray(i);int offset=row.getInt(0);long time=row.getLong(1);if(offset>=0&&offset<matcher.textLength&&time>=0&&time<timeline.total())anchors.add(new Anchor(offset,time));}
         }catch(Exception e){anchors.clear();}
     }
-    private static void atomic(File file,String value)throws Exception{
+    static void atomic(File file,String value)throws Exception{
         File tmp=new File(file.getParentFile(),file.getName()+".tmp");
         try{
             java.nio.file.Files.write(tmp.toPath(),value.getBytes(java.nio.charset.StandardCharsets.UTF_8));

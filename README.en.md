@@ -50,9 +50,8 @@ Open the e-book, select the headphones icon or Audiobook tab, then choose the fo
 
 To enable synchronization, select a local multilingual Whisper GGML model (.bin), such as ggml-small-q8_0.bin. The model loads in the background and stays in RAM while the app process remains alive.
 
-Run Calibration (⅓ and ⅔) in the audiobook menu. The app recognizes short samples, matches them to the book and saves calibration points. Then select:
-- Reading → listening: find the current e-book passage in the recording.
-- Listening → reading: find the text corresponding to the current audio position.
+- Listening → reading: the app pauses the audiobook and gives Whisper the last 12 seconds of already heard audio, ending exactly at the paused position. It searches recognized words directly throughout the book, without using progress percentages or calibration. Reading resumes at the last verified word so no text is skipped. If the match is ambiguous, it tries longer samples (24, then 30 seconds), still without reading future audio. At a chapter boundary it may include the end of the preceding file.
+- Reading → listening: find the current e-book passage in the audiobook. In this direction, progress percentages and saved anchors help narrow the search. Optional Calibration (⅓ and ⅔) improves audio-position prediction. Verified listening-to-reading anchors also help the reverse direction.
 
 Matches are verified against recognized words. The audiobook remains paused after synchronization. Matching editions matter; not every recording yields an unambiguous match.
 

@@ -28,4 +28,19 @@ public class SyncMatcherTest{
         assertEquals(7,near.bookWord());
         assertEquals(4,near.length());
     }
+    @Test public void lastHeardDoesNotUsePercentage(){
+        SyncMatcher m=new SyncMatcher("Początek książki. Jeden dwa trzy cztery pięć sześć siedem osiem dziewięć dziesięć. Koniec.");
+        SyncMatcher.Hit h=m.findLastHeard(Arrays.asList("jeden","dwa","trzy","cztery","pięć","błąd","siedem","osiem","dziewięć","dziesięć"));
+        assertNotNull(h);assertEquals(6,h.audioWord());assertEquals(4,h.length());
+        assertEquals("dziesięć",m.book.get(h.bookWord()+h.length()-1).text());
+    }
+    @Test public void lastHeardRejectsRepeatedText(){
+        SyncMatcher m=new SyncMatcher("nie wiem czy to dobry pomysł. Inne słowa. nie wiem czy to dobry pomysł.");
+        assertNull(m.findLastHeard(Arrays.asList("nie","wiem","czy","to","dobry","pomysł")));
+    }
+    @Test public void lastHeardDoesNotSelectIsolatedCoincidence(){
+        SyncMatcher m=new SyncMatcher("jeden dwa trzy cztery pięć sześć siedem osiem dziewięć dziesięć");
+        SyncMatcher.Hit h=m.findLastHeard(Arrays.asList("jeden","dwa","trzy","cztery","pięć","błąd","błąd","błąd","błąd","dziesięć"));
+        assertNotNull(h);assertEquals("pięć",m.book.get(h.bookWord()+h.length()-1).text());
+    }
 }

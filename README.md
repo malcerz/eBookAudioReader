@@ -50,9 +50,8 @@ Otwórz e-book, wybierz ikonę słuchawek lub zakładkę Audiobook, a następnie
 
 Aby włączyć synchronizację, wskaż lokalny wielojęzyczny model Whisper GGML (.bin), np. ggml-small-q8_0.bin. Model ładuje się w tle i pozostaje w RAM, dopóki proces aplikacji działa.
 
-W menu audiobooka uruchom Kalibrację (⅓ i ⅔). Program rozpoznaje krótkie próbki, dopasowuje je do książki i zapisuje punkty kalibracji. Potem wybierz:
-- Czytanie → słuchanie: odnajdź w nagraniu bieżący fragment e-booka.
-- Słuchanie → czytanie: znajdź tekst odpowiadający aktualnemu miejscu audio.
+- Słuchanie → czytanie: aplikacja zatrzymuje audiobook i przekazuje Whisperowi ostatnie 12 sekund już odsłuchanego nagrania, kończące się dokładnie w miejscu zatrzymania. Szuka rozpoznanych słów bezpośrednio w całej książce, bez korzystania z procentu postępu ani kalibracji. Ustawia tekst na ostatnim potwierdzonym słowie, aby nie pominąć treści. Jeśli dopasowanie nie jest jednoznaczne, próbuje dłuższego fragmentu (24, następnie 30 sekund), nadal bez odczytu przyszłego nagrania. Na początku rozdziału może dołączyć końcówkę poprzedniego pliku.
+- Czytanie → słuchanie: odnajdź bieżący fragment e-booka w audiobooku. W tym kierunku pozycja procentowa i zapisane punkty pozwalają zawęzić wyszukiwanie. Opcjonalna Kalibracja (⅓ i ⅔) poprawia przewidywanie pozycji audio. Punkty potwierdzone podczas słuchania → czytania również pomagają w kierunku odwrotnym.
 
 Dopasowanie jest potwierdzane rozpoznanymi słowami. Po synchronizacji audiobook pozostaje w pauzie. Zgodność wydań książki i audiobooka ma znaczenie; nie każde nagranie daje jednoznaczne dopasowanie.
 

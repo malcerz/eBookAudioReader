@@ -75,3 +75,6 @@ Naprawa loadera Reverb Vulkan (Android: błędna nazwa z VERNEED). Biblioteka do
 
 ## 1.0.2
 Instrukcja użytkownika PL/EN na GitHub i w aplikacji (te same źródła Markdown, sprawdzane przez CI), ekran startowy bez książki, ponowne otwieranie pomocy bez usuwania książki. Wybór 7 rodzin fontów Androida per profil. Język interfejsu PL/EN niezależny od modeli mowy. Przetłumaczono menu, ustawienia, benchmark i synchronizację. Surowe logi i niektóre komunikaty backendów mogą pozostać w języku źródłowym.
+
+## 1.0.3
+Słuchanie → czytanie: bez procentu, kalibracji i skanowania długości całej playlisty. Bezpośrednia transkrypcja ostatnich 12 s do chwili zatrzymania (ponowienie 24/30 s), opcjonalnie końcówka poprzedniego pliku, globalne jednoznaczne dopasowanie i ostatnie potwierdzone słowo. Zapis lokalnych punktów dla kierunku odwrotnego, zachowanie starej kalibracji. Aktualizacja instrukcji PL/EN.

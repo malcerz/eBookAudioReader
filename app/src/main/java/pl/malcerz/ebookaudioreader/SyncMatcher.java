@@ -54,6 +54,33 @@ final class SyncMatcher {
         if(preferredAudioWord>=0)return nearVerifiedRun(best,audio,preferredAudioWord);
         return best;
     }
+    /** Audio-to-text: scan all text directly, without a percentage or an expected offset. */
+    Hit findLastHeard(List<String> audio){
+        if(audio.size()<5||book.size()<5)return null;
+        Map<String,List<Integer>> seeds=new HashMap<>();
+        for(int i=0;i+3<=audio.size();i++)seeds.computeIfAbsent(key(audio,i,3),k->new ArrayList<>()).add(i);
+        Map<Integer,Hit> candidates=new HashMap<>();
+        scan(0,book.size(),audio,seeds,candidates);
+        Hit best=null;int second=-1;
+        for(Hit h:candidates.values()){
+            if(best==null||h.score()>best.score()){if(best!=null)second=Math.max(second,best.score());best=h;}
+            else second=Math.max(second,h.score());
+        }
+        if(best==null||best.score()<5||best.score()-second<2)return null;
+        // Prefer the last contiguous corroborated words, not the longest earlier run
+        // or an isolated accidental match at the very end.
+        int diag=best.bookWord()-best.audioWord(),start=-1;
+        Hit last=best;
+        for(int i=0;i<=audio.size();i++){
+            int b=diag+i;
+            boolean same=i<audio.size()&&b>=0&&b<book.size()&&book.get(b).text().equals(audio.get(i));
+            if(same){if(start<0)start=i;continue;}
+            if(start>=0&&i-start>=2&&i-1>=last.audioWord()+last.length()-1)
+                last=new Hit(diag+start,start,i-start,best.score());
+            start=-1;
+        }
+        return last;
+    }
     // Once the alignment is independently corroborated, return the verified run nearest
     // the playback time rather than always selecting the longest (possibly distant) run.
     Hit nearVerifiedRun(Hit hit,List<String> audio,int preferred){
