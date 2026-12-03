@@ -21,6 +21,25 @@ public final class AudiobookService extends Service {
     final class LocalBinder extends Binder { AudiobookService service(){return AudiobookService.this;} }
     private final IBinder binder=new LocalBinder();
     private final ExecutorService scanner=Executors.newSingleThreadExecutor();
+    private final ExecutorService coverWorker=Executors.newSingleThreadExecutor();
+    private android.graphics.Bitmap cover;
+    private String coverKey="";
+    private int coverGeneration;
+    private boolean destroyed;
+    android.graphics.Bitmap cover(){return cover;}
+    String currentTitle(){return tracks.isEmpty()?"":tracks.get(index).name();}
+    private void requestCover(){
+        if(destroyed)return;
+        if(tracks.isEmpty()){cover=null;coverKey="";coverGeneration++;return;}
+        Uri uri=tracks.get(index).uri(),first=tracks.get(0).uri();String dir=folder;
+        String key=book+"|"+uri+"|"+first+"|"+dir;
+        if(key.equals(coverKey))return;
+        coverKey=key;cover=null;int generation=++coverGeneration;
+        coverWorker.execute(()->{
+            android.graphics.Bitmap found=AudioCover.load(this,uri,first,dir);
+            ui.post(()->{if(destroyed||generation!=coverGeneration)return;cover=found;state();refreshNotification();notifyListener();});
+        });
+    }
     private final Handler ui=new Handler(Looper.getMainLooper());
     private SharedPreferences prefs;
     private MediaPlayer player;
@@ -66,7 +85,7 @@ public final class AudiobookService extends Service {
         return START_NOT_STICKY;
     }
     void setListener(Runnable callback){listener=callback;notifyListener();}
-    private void notifyListener(){if(listener!=null)listener.run();}
+    private void notifyListener(){requestCover();if(listener!=null)listener.run();}
     boolean playing(){if(wantsPlay)return true;try{return ready&&player!=null&&player.isPlaying();}catch(IllegalStateException e){return false;}}
     boolean scanning(){return scanning;}
     String folder(){return folder;}
@@ -228,12 +247,17 @@ public final class AudiobookService extends Service {
     }
     private void state(){
         if(session==null)return;
+        requestCover();
         int s=preparing&&wantsPlay?PlaybackState.STATE_BUFFERING:playing()?PlaybackState.STATE_PLAYING:PlaybackState.STATE_PAUSED;
         session.setPlaybackState(new PlaybackState.Builder().setActions(PlaybackState.ACTION_PLAY|PlaybackState.ACTION_PAUSE|
             PlaybackState.ACTION_PLAY_PAUSE|PlaybackState.ACTION_SEEK_TO|PlaybackState.ACTION_SKIP_TO_NEXT|PlaybackState.ACTION_SKIP_TO_PREVIOUS|PlaybackState.ACTION_STOP)
             .setState(s,position(),s==PlaybackState.STATE_PLAYING?speed:0).build());
-        if(!tracks.isEmpty())session.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE,tracks.get(index).name())
-            .putLong(MediaMetadata.METADATA_KEY_DURATION,duration()).build());
+        if(!tracks.isEmpty()){
+            MediaMetadata.Builder metadata=new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE,currentTitle())
+                .putLong(MediaMetadata.METADATA_KEY_DURATION,duration());
+            if(cover!=null)metadata.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART,cover).putBitmap(MediaMetadata.METADATA_KEY_ART,cover);
+            session.setMetadata(metadata.build());
+        }else session.setMetadata(new MediaMetadata.Builder().build());
     }
     private PendingIntent action(String action,int request){
         return PendingIntent.getService(this,request,new Intent(this,AudiobookService.class).setAction(action),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
@@ -242,15 +266,18 @@ public final class AudiobookService extends Service {
         String title=tracks.isEmpty()?"Audiobook":tracks.get(index).name();
         PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
-        return new Notification.Builder(this,CHANNEL).setSmallIcon(R.drawable.ic_audio_menu).setContentTitle(title).setContentText("eBookAudioReader")
+        Notification.Builder builder=new Notification.Builder(this,CHANNEL).setSmallIcon(R.drawable.ic_audio_menu).setContentTitle(title).setContentText("eBookAudioReader")
             .setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PUBLIC)
             .addAction(new Notification.Action.Builder(android.R.drawable.ic_media_previous,tr("Poprzedni","Previous"),action(PREV,1)).build())
             .addAction(new Notification.Action.Builder(android.R.drawable.ic_media_pause,tr("Pauza","Pause"),action(PAUSE,2)).build())
             .addAction(new Notification.Action.Builder(android.R.drawable.ic_media_next,tr("Następny","Next"),action(NEXT,3)).build())
-            .setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken()).setShowActionsInCompactView(0,1,2)).build();
+            .setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken()).setShowActionsInCompactView(0,1,2));
+        if(cover!=null)builder.setLargeIcon(cover);
+        return builder.build();
     }
     private void refreshNotification(){if(foreground)getSystemService(NotificationManager.class).notify(NOTICE,notification());}
     @Override public void onDestroy(){
+        destroyed=true;coverGeneration++;coverWorker.shutdownNow();cover=null;
         save();ui.removeCallbacksAndMessages(null);serial++;scanner.shutdownNow();
         manager.abandonAudioFocusRequest(focus);releasePlayer();session.release();listener=null;super.onDestroy();
     }

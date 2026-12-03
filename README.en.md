@@ -8,7 +8,7 @@ Read e-books, listen to audiobooks and switch between the text and recording of 
 
 ## Features
 
-- DRM-free EPUB, classic MOBI (KF7) and UTF-8 TXT e-books. Imports text without illustrations or original publisher formatting.
+- DRM-free EPUB, classic MOBI (KF7) and UTF-8 TXT e-books. Imports text with embedded illustrations and covers (JPEG, PNG, GIF, WebP, BMP; animated images shown as stills). Original CSS and standalone SVG vector graphics are not rendered.
 - Full-screen reader: Polish hyphenation, justification, text flowing around the camera cutout, three independent appearance profiles.
 - Local audiobook player with remembered folder, track, position and speed (1–2×), including background playback.
 - Two-way e-book/audiobook synchronization using local Whisper, without transcribing the entire audiobook.
@@ -20,7 +20,7 @@ Read e-books, listen to audiobooks and switch between the text and recording of 
 
 Download the signed eBookAudioReader-release.apk from the latest Release and install it. Android may ask permission to install from that source. Updating from an earlier Release preserves data when the app signature is the same.
 
-If no book has been opened, the reader displays this guide. Select the folder icon on the toolbar. If the toolbar is hidden, tap the center of the screen. Choose a local book file. The app remembers the last book and position.
+If no book has been opened, the reader displays this guide. Select the folder icon on the toolbar. If the toolbar is hidden, tap the center of the screen. Choose a local book file. The app remembers the last book and position. Reopen books imported before 1.0.4 from the original file to load illustrations. If the text is identical, the position and calibration are preserved.
 
 ## 2. Reading and gestures
 
@@ -46,7 +46,7 @@ The model benchmark measures synthesis speed and phone energy without playing au
 
 ## 4. Audiobooks and synchronization
 
-Open the e-book, select the headphones icon or Audiobook tab, then choose the folder containing recordings of the same book. Files in subfolders are naturally sorted. Select a chapter, seek and adjust playback speed. The right Play/Pause button controls the audiobook independently of TTS. The two sources do not play simultaneously.
+Open the e-book, select the headphones icon or Audiobook tab, then choose the folder containing recordings of the same book. Files in subfolders are naturally sorted. Select a chapter, seek and adjust playback speed. The right Play/Pause button controls the audiobook independently of TTS. The two sources do not play simultaneously. While listening, the cover is extracted from the current or first audio file, or from cover.jpg, folder.png or similar files in the audiobook's root folder. Artwork also appears in notifications and system media controls. Tap the cover to return to the text without stopping audio; restore it from the audiobook menu.
 
 To enable synchronization, select a local multilingual Whisper GGML model (.bin), such as ggml-small-q8_0.bin. The model loads in the background and stays in RAM while the app process remains alive.
 

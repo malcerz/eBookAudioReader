@@ -8,7 +8,7 @@ Czytaj e-booki, słuchaj audiobooków i przełączaj się między tekstem a nagr
 
 ## Funkcje
 
-- E-booki EPUB, klasyczny MOBI (KF7) i TXT UTF-8 bez DRM. Importowany jest tekst, bez ilustracji i oryginalnego formatowania wydawcy.
+- E-booki EPUB, klasyczny MOBI (KF7) i TXT UTF-8 bez DRM. Importowany jest tekst wraz z osadzonymi ilustracjami i okładkami (JPEG, PNG, GIF, WebP, BMP; animacje jako nieruchomy obraz). Nie odtwarza oryginalnego CSS ani samodzielnych grafik wektorowych SVG.
 - Pełnoekranowy czytnik: polskie dzielenie wyrazów, justowanie, tekst opływający wycięcie aparatu, trzy niezależne profile wyglądu.
 - Odtwarzacz lokalnych audiobooków z zapamiętywaniem folderu, utworu, pozycji i prędkości (1–2×), także w tle.
 - Dwukierunkowa synchronizacja e-booka i audiobooka za pomocą lokalnego Whispera, bez transkrybowania całego audiobooka.
@@ -20,7 +20,7 @@ Czytaj e-booki, słuchaj audiobooków i przełączaj się między tekstem a nagr
 
 Pobierz podpisany plik eBookAudioReader-release.apk z najnowszego Release i zainstaluj go. Android może poprosić o zezwolenie na instalację z danego źródła. Aktualizacja z poprzedniej wersji Release zachowuje dane, jeśli podpis aplikacji jest ten sam.
 
-Jeżeli nie otwarto jeszcze książki, czytnik wyświetla tę instrukcję. Wybierz ikonę folderu na pasku. Jeżeli pasek jest ukryty, dotknij środka ekranu. Wskaż lokalny plik książki. Aplikacja zapamięta ostatnią książkę i pozycję.
+Jeżeli nie otwarto jeszcze książki, czytnik wyświetla tę instrukcję. Wybierz ikonę folderu na pasku. Jeżeli pasek jest ukryty, dotknij środka ekranu. Wskaż lokalny plik książki. Aplikacja zapamięta ostatnią książkę i pozycję. Książki zaimportowane przed 1.0.4 otwórz ponownie z oryginalnego pliku, aby wczytać ilustracje. Jeżeli tekst jest identyczny, pozycja i kalibracja pozostaną zachowane.
 
 ## 2. Czytanie i gesty
 
@@ -46,7 +46,7 @@ Benchmark modelu mierzy szybkość syntezy i energię telefonu bez odtwarzania d
 
 ## 4. Audiobook i synchronizacja
 
-Otwórz e-book, wybierz ikonę słuchawek lub zakładkę Audiobook, a następnie wskaż folder z nagraniami tej samej książki. Pliki z podfolderów są sortowane naturalnie. Możesz wybrać rozdział, przewijać nagranie i zmieniać prędkość. Prawy przycisk Play/Pauza steruje audiobookiem niezależnie od TTS. Oba źródła nie grają równocześnie.
+Otwórz e-book, wybierz ikonę słuchawek lub zakładkę Audiobook, a następnie wskaż folder z nagraniami tej samej książki. Pliki z podfolderów są sortowane naturalnie. Możesz wybrać rozdział, przewijać nagranie i zmieniać prędkość. Prawy przycisk Play/Pauza steruje audiobookiem niezależnie od TTS. Oba źródła nie grają równocześnie. Podczas słuchania wyświetlana jest okładka z metadanych bieżącego pliku lub pierwszego pliku, a w razie ich braku z pliku cover.jpg, folder.png lub podobnego w głównym folderze audiobooka. Okładka trafia też do powiadomienia i systemowych kontrolek multimediów. Dotknij okładki, aby wrócić do tekstu bez zatrzymania audio; przywróć ją z menu audiobooka.
 
 Aby włączyć synchronizację, wskaż lokalny wielojęzyczny model Whisper GGML (.bin), np. ggml-small-q8_0.bin. Model ładuje się w tle i pozostaje w RAM, dopóki proces aplikacji działa.
 

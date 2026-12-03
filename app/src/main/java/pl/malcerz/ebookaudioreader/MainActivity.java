@@ -33,7 +33,11 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
     private final ExecutorService io=Executors.newSingleThreadExecutor();
     private SharedPreferences prefs;
     private ReaderView reader;
-    private LinearLayout root, toolbar;
+    private LinearLayout root, toolbar,coverPanel;
+    private ImageView coverImage;
+    private TextView coverTitle;
+    private boolean coverSuppressed,coverVisible;
+    private android.graphics.Bitmap shownCover;
     private TextView progressLabel,pageLabel;
     private ImageView playIcon,ttsIcon;
     private LinearLayout fontGroup;
@@ -89,6 +93,19 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
         root.setBackgroundColor(MaterialColors.getColor(this,com.google.android.material.R.attr.colorSurface,0xffeeeeee));
         root.addView(reader,new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,0,1f));
+        coverPanel=new LinearLayout(this);coverPanel.setOrientation(LinearLayout.VERTICAL);coverPanel.setGravity(android.view.Gravity.CENTER);
+        int cp=Math.round(reader.dp(16));coverPanel.setPadding(cp,cp,cp,cp);
+        coverImage=new ImageView(this);coverImage.setScaleType(ImageView.ScaleType.FIT_CENTER);coverImage.setAdjustViewBounds(true);
+        coverImage.setContentDescription(tr("Okładka audiobooka","Audiobook cover"));
+        coverPanel.addView(coverImage,new LinearLayout.LayoutParams(-1,0,1f));
+        coverTitle=new TextView(this);coverTitle.setGravity(android.view.Gravity.CENTER);coverTitle.setTextSize(15);
+        coverTitle.setMaxLines(2);coverPanel.addView(coverTitle,new LinearLayout.LayoutParams(-1,-2));
+        TextView backToText=new TextView(this);backToText.setText(tr("Dotknij okładki, aby wrócić do tekstu","Tap the cover to return to the text"));
+        backToText.setGravity(android.view.Gravity.CENTER);backToText.setTextSize(12);backToText.setTextColor(0xff999999);
+        coverPanel.addView(backToText,new LinearLayout.LayoutParams(-1,-2));
+        coverPanel.setOnClickListener(v->{coverSuppressed=true;applyScreenMode();});
+        coverPanel.setVisibility(View.GONE);
+        root.addView(coverPanel,new LinearLayout.LayoutParams(-1,0,1f));
         toolbar=new LinearLayout(this);
         toolbar.setOrientation(LinearLayout.HORIZONTAL);
         toolbar.setGravity(android.view.Gravity.CENTER_VERTICAL);
@@ -160,11 +177,35 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
         if(audioBookKey!=null&&!audioBookKey.equals(key))ReaderTts.stop(this);
         audioBookKey=key;if(audio!=null)audio.selectBook(key);
     }
+    private static String bookKey(String text,java.util.List<BookImages.Image> images){
+        if(!text.isEmpty())return audioKey(text);
+        // Image-only books have no textual identity: distinguish them by their contents.
+        try{
+            java.security.MessageDigest digest=java.security.MessageDigest.getInstance("SHA-256");
+            for(BookImages.Image image:images)digest.update(image.bytes());
+            return "images-"+java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(digest.digest());
+        }catch(java.security.NoSuchAlgorithmException e){throw new IllegalStateException(e);}
+    }
     private static String audioKey(String text){
         try{
             byte[] hash=java.security.MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8));
             StringBuilder b=new StringBuilder();for(byte v:hash)b.append(String.format(Locale.ROOT,"%02x",v&255));return b.toString();
         }catch(java.security.NoSuchAlgorithmException e){throw new IllegalStateException(e);}
+    }
+    private boolean updateCoverUi(){
+        if(coverPanel==null)return false;
+        boolean playing=audio!=null&&audio.playing();
+        if(!playing)coverSuppressed=false;
+        android.graphics.Bitmap art=playing?audio.cover():null;
+        boolean show=playing&&art!=null&&!coverSuppressed&&settingsPanel==null;
+        boolean changed=coverVisible!=show;
+        if(show&&changed)controlsVisible=true;
+        coverVisible=show;
+        if(shownCover!=art){shownCover=art;coverImage.setImageBitmap(art);}
+        if(show){coverPanel.setBackgroundColor(barColor);coverTitle.setTextColor(barInk);coverTitle.setText(audio.currentTitle());}
+        coverPanel.setVisibility(show?View.VISIBLE:View.GONE);
+        reader.setVisibility(!show&&settingsPanel==null?View.VISIBLE:View.GONE);
+        return changed;
     }
     private void updateTransport(){
         if(playIcon!=null){
@@ -180,6 +221,7 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
     }
     private void updateAudioUi(){
         updateTransport();
+        if(updateCoverUi())applyScreenMode();
         if(audioDialogRefresh!=null)audioDialogRefresh.run();
     }
     private void stopTts(){
@@ -211,6 +253,7 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
         String error=ReaderTts.error(this);
         if(error!=null&&(settingsPanel==null||settingsTab!=0)){ReaderTts.clearError(this);new MaterialAlertDialogBuilder(this).setTitle(tr("Czytanie na głos","Read aloud")).setMessage(error).setPositiveButton("OK",null).show();}
         updateTransport();
+        if(updateCoverUi())applyScreenMode();
         if(audioDialogRefresh!=null)audioDialogRefresh.run();
     }
     private void ttsMenu(){
@@ -246,6 +289,11 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
     private View audioSettingsContent(Runnable close){
         ScrollView scroll=new ScrollView(this);LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);
         int pad=Math.round(reader.dp(16));panel.setPadding(pad,pad,pad,pad);scroll.addView(panel);
+        ImageView art=new ImageView(this);art.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        art.setContentDescription(tr("Okładka audiobooka","Audiobook cover"));
+        panel.addView(art,new LinearLayout.LayoutParams(-1,Math.round(reader.dp(180))));
+        Button showArt=new MaterialButton(this);showArt.setText(tr("Pokaż okładkę podczas słuchania","Show cover while listening"));panel.addView(showArt);
+        showArt.setOnClickListener(v->{coverSuppressed=false;close.run();applyScreenMode();});
         TextView folder=new TextView(this);panel.addView(folder);
         Button pick=new MaterialButton(this);pick.setText(tr("Wybierz folder z plikami audio","Choose audio folder"));panel.addView(pick);
         TextView track=new TextView(this);panel.addView(track);
@@ -287,6 +335,9 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
         });
         audioDialogRefresh=()->{
             if(audio==null)return;
+            android.graphics.Bitmap artwork=audio.cover();art.setImageBitmap(artwork);
+            art.setVisibility(artwork!=null?View.VISIBLE:View.GONE);
+            showArt.setVisibility(artwork!=null&&audio.playing()?View.VISIBLE:View.GONE);
             whisper.setText("Whisper – "+WhisperResident.status());
             String uri=audio.folder();
             String path=uri.isEmpty()?tr("Nie wybrano folderu","No folder selected"):android.provider.DocumentsContract.getTreeDocumentId(Uri.parse(uri));
@@ -405,7 +456,7 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
         settingsPanel.addView(help,new LinearLayout.LayoutParams(-1,Math.round(reader.dp(40))));
         settingsPanel.addView(coffee,new LinearLayout.LayoutParams(-1,Math.round(reader.dp(48))));
         root.addView(settingsPanel,new LinearLayout.LayoutParams(-1,0,1));
-        reader.setVisibility(View.GONE);toolbar.setVisibility(View.GONE);
+        reader.setVisibility(View.GONE);coverPanel.setVisibility(View.GONE);toolbar.setVisibility(View.GONE);
         tabs.addOnTabSelectedListener(new com.google.android.material.tabs.TabLayout.OnTabSelectedListener(){
             public void onTabSelected(com.google.android.material.tabs.TabLayout.Tab t){selectSettingsTab(t.getPosition());}
             public void onTabUnselected(com.google.android.material.tabs.TabLayout.Tab t){}
@@ -590,6 +641,7 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
     private void applyScreenMode() {
         if(root==null) return;
         applyReaderChrome();
+        updateCoverUi();
         if(settingsPanel!=null){barColor=MaterialColors.getColor(this,com.google.android.material.R.attr.colorSurface,0xffeeeeee);root.setBackgroundColor(barColor);}
         boolean lightBars=androidx.core.graphics.ColorUtils.calculateLuminance(barColor)>.45;
         toolbar.setVisibility(controlsVisible&&settingsPanel==null?View.VISIBLE:View.GONE);
@@ -650,7 +702,7 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
                 java.util.List<BookPages.Mark> marks=BookPages.load(new File(getFilesDir(),"book.pages"),s);
                 java.util.List<BookImages.Image> images=BookImages.load(new File(getFilesDir(),"book.images"),s);
                 if(s.isEmpty()&&images.isEmpty())throw new IOException(tr("Książka nie zawiera treści.","Book has no content."));
-                String key=audioKey(s);
+                String key=bookKey(s,images);
                 runOnUiThread(() -> { if(!isDestroyed()){ showingGuide=false; reader.setBook(s,pos,marks,images,visual); setAudioBook(key); loading=false; updateProgress(); restoreSettingsIfNeeded(); } });
             } catch(Exception e) { error(e); }
         });
@@ -718,6 +770,8 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
         String name=displayName(uri);
         if(name.isEmpty() && "text/plain".equals(getContentResolver().getType(uri))) name="book.txt";
         final String filename=name;
+        final String previousKey=audioBookKey;
+        final int previousPosition=reader.getAnchor();
         io.execute(() -> {
             File tmp=new File(getFilesDir(),"book.tmp");
             File source=new File(getCacheDir(),"import.tmp");
@@ -733,7 +787,8 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
                 out.flush();
                 BookPages.Book book=BookImporter.readBook(source,filename);
                 String s=book.text();
-                String key=audioKey(s);
+                String key=bookKey(s,book.images());
+                int resume=key.equals(previousKey)?previousPosition:0;
                 File pageTmp=new File(getFilesDir(),"book.pages.tmp");
                 BookPages.save(pageTmp,book);
                 File imageTmp=new File(getFilesDir(),"book.images.tmp");
@@ -744,7 +799,7 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
                 Files.move(pageTmp.toPath(),new File(getFilesDir(),"book.pages").toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
                 Files.move(imageTmp.toPath(),new File(getFilesDir(),"book.images").toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
                 runOnUiThread(() -> { if(!isDestroyed()) {
-                    searchOffset=-1; lastSearch=""; showingGuide=false;reader.setBook(s,0,book.marks(),book.images(),-1); setAudioBook(key); position(reader.getAnchor()); loading=false; controlsVisible=false; applyScreenMode();
+                    searchOffset=-1; lastSearch=""; showingGuide=false;reader.setBook(s,resume,book.marks(),book.images(),-1); setAudioBook(key); position(reader.getAnchor()); loading=false; controlsVisible=false; applyScreenMode();
                 }});
             } catch(Exception e) { tmp.delete(); error(e); }
             finally { source.delete(); }
