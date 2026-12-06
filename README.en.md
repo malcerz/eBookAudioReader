@@ -25,12 +25,14 @@ If no book has been opened, the reader displays this guide. Select the folder ic
 ## 2. Reading and gestures
 
 - Bottom 20% of the screen: next page. Top 20%: previous page.
-- Vertical swipe: smooth text scrolling.
+- Vertical swipe: smooth text scrolling. Swipe up within the right-edge strip (up to 32 dp) to brighten text or down to darken it. Grayscale 0–255 is saved in the active profile; background and screen brightness remain unchanged.
 - Center of the screen: show or hide the toolbar and system bars.
 - Two-finger pinch: decrease or increase font size. A change in finger separation equal to the screen width changes the font size by 25%.
 - Page number (left) or percentage (right): jump to a page or percentage position.
 - Magnifying glass: text search. Palette icon: switch profile (long press opens settings).
 - Gear icon: TTS, Reading and Audiobook settings.
+
+Within a single line, a word may be split across the camera cutout without a hyphen (e.g. “inter   rupt”). Normal line wrapping retains Polish hyphenation rules.
 
 In Reading settings, choose font family and size, colors, letter and word spacing, line height, additional paragraph spacing, margins, justification and camera cutout geometry. Save the profile. Appearance changes preserve book offsets and calibration.
 

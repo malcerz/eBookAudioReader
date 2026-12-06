@@ -25,12 +25,14 @@ Jeżeli nie otwarto jeszcze książki, czytnik wyświetla tę instrukcję. Wybie
 ## 2. Czytanie i gesty
 
 - Dolne 20% ekranu: następna strona. Górne 20%: poprzednia.
-- Przesuwanie pionowe: płynne przewijanie tekstu.
+- Przesuwanie pionowe: płynne przewijanie tekstu. Przy prawej krawędzi (pas do 32 dp) przesunięcie palcem w górę rozjaśnia czcionkę, w dół przyciemnia. Odcień 0–255 zapisywany jest w aktywnym profilu; tło i jasność ekranu pozostają bez zmian.
 - Środek ekranu: pokaż lub ukryj pasek i paski systemowe.
 - Szczypanie dwoma palcami: zmniejsz lub zwiększ czcionkę. Zmiana rozstawu o szerokość ekranu odpowiada zmianie rozmiaru o 25%.
 - Numer strony (po lewej) lub procent (po prawej): skok do strony lub pozycji procentowej.
 - Lupka: wyszukiwanie tekstu. Ikona palety: zmiana profilu (długie przytrzymanie otwiera ustawienia).
 - Koło zębate: ustawienia TTS, Czytanie i Audiobook.
+
+W obrębie jednego wiersza słowo może zostać rozdzielone wycięciem aparatu bez dywizu (np. „prze   rywa”). Zwykłe przenoszenie między wierszami nadal korzysta z polskich reguł.
 
 W ustawieniach Czytanie wybierz krój i rozmiar czcionki, kolory, odstępy liter i słów, interlinię, dodatkowy odstęp akapitów, marginesy, justowanie i geometrię wycięcia aparatu. Zapisz profil. Zmiana wyglądu nie zmienia zapisanych offsetów książki ani kalibracji.
 

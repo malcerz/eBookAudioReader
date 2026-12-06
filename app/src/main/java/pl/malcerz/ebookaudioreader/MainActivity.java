@@ -433,6 +433,9 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
         }
         reader.setPageReference(root.getWidth(),root.getHeight(),holes);
     }
+    @Override public void fontGrayChanged(int gray){
+        prefs.edit().putInt("profile."+active+".gray",gray).apply();
+    }
     @Override public void fontSizeChanged(float size){
         Profile p=Profile.load(prefs,active);p.size=size;p.save(prefs,active);updateProgress();
     }

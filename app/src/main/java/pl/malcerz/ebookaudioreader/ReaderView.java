@@ -27,6 +27,7 @@ final class ReaderView extends View {
         void word(String word, int start, int end);
         void paginationChanged();
         void fontSizeChanged(float size);
+        void fontGrayChanged(int gray);
     }
     private record Run(int start, int end, float left, float right, float baseline,
                        float top, float bottom, float extra, boolean hyphen) {}
@@ -87,6 +88,8 @@ final class ReaderView extends View {
     private float scrollY;
     private boolean dragging;
     private boolean pinching, multiTouch;
+    private boolean grayCandidate,grayDragging;
+    private float grayValue;
     private float pinchSpan, pinchSize;
     private boolean dirty = true, simulate;
 
@@ -104,7 +107,11 @@ final class ReaderView extends View {
             return insets;
         });
         gestures = new GestureDetector(context, new GestureDetector.SimpleOnGestureListener() {
-            @Override public boolean onDown(MotionEvent e) { return true; }
+            @Override public boolean onDown(MotionEvent e) {
+                grayCandidate=profile!=null&&getWidth()>0&&e.getX()>=getWidth()-Math.min(dp(32),getWidth()*.12f);
+                grayDragging=false;
+                return true;
+            }
             @Override public boolean onSingleTapUp(MotionEvent e) {
                 if (e.getY() < getHeight()*.20f) previous();
                 else if (e.getY() >= getHeight()*.80f) next();
@@ -114,6 +121,16 @@ final class ReaderView extends View {
             }
             @Override public boolean onScroll(MotionEvent a,MotionEvent b,float dx,float dy) {
                 if(a==null||b==null) return false;
+                if(grayDragging){
+                    changeGray(dy);return true;
+                }
+                if(grayCandidate){
+                    grayCandidate=false;
+                    if(Math.abs(b.getY()-a.getY())>Math.abs(b.getX()-a.getX())){
+                        grayDragging=true;grayValue=profile.gray;
+                        changeGray(a.getY()-b.getY());return true;
+                    }
+                }
                 if(!dragging && Math.abs(b.getY()-a.getY())<=Math.abs(b.getX()-a.getX())) return false;
                 if(!dragging) beginScroll();
                 if(dragging) scrollByPixels(dy);
@@ -121,7 +138,7 @@ final class ReaderView extends View {
             }
             @Override public void onLongPress(MotionEvent e) { selectWord(e.getX(), e.getY()); }
         });
-        setContentDescription(tr("Czytnik. Górne i dolne 20 procent ekranu zmienia stronę, środek przełącza pełny ekran i dolne menu. Przesuń pionowo, aby przewinąć.","Reader. Tap the top or bottom 20 percent to change page, tap the center to toggle full screen and toolbar. Swipe vertically to scroll."));
+        setContentDescription(tr("Czytnik. Górne i dolne 20 procent ekranu zmienia stronę, środek przełącza pełny ekran i dolne menu. Przesuń pionowo, aby przewinąć. Przy prawej krawędzi przesuń w górę, aby rozjaśnić tekst, lub w dół, aby przyciemnić.","Reader. Tap the top or bottom 20 percent to change page, tap the center to toggle full screen and toolbar. Swipe vertically to scroll. Swipe up at the right edge to brighten text or down to darken it."));
     }
 
     float dp(float v) { return v * getResources().getDisplayMetrics().density; }
@@ -347,6 +364,18 @@ final class ReaderView extends View {
         return new Fit(safe>start?safe:Math.min(end,graphemes.following(start)),false);
     }
 
+    // Do not insert a dictionary hyphen before a physical gap in the same row.
+    private Fit fitBeforeHole(int start,int end,float width){
+        int best=start;
+        for(int b=breaks.following(start);b!=BreakIterator.DONE;b=breaks.next()){
+            int candidate=Math.min(b,end);
+            if(paint.measureText(text,start,trimEnd(start,candidate))>width)break;
+            best=candidate;
+            if(candidate==end)break;
+        }
+        return new Fit(best,false);
+    }
+
     private Page layout(int start) { return layout(start,text.length(),true); }
     private Page layout(int start,int limit,boolean useHoles) {
         return layout(start,limit,useHoles,getWidth(),getHeight(),actual);
@@ -405,11 +434,27 @@ final class ReaderView extends View {
             if(paraEnd<0) paraEnd=limit; else paraEnd=Math.min(paraEnd,limit);
             paraEnd=imageLayout.nextAt(pos,paraEnd);
             boolean full=spans.size()==1 && spans.get(0).left()==left && spans.get(0).right()==right;
-            for(Slots.Span span:spans) {
+            int requiredContinuation=-1;
+            for(int slotIndex=0;slotIndex<spans.size();slotIndex++) {
+                Slots.Span span=spans.get(slotIndex);
                 if(pos>=paraEnd) break;
                 float x=span.left()+dp(.5f), r=span.right()-dp(.5f);
                 if(r<=x) continue;
-                Fit fit=fit(pos,paraEnd,r-x,full);
+                Fit fit;
+                int mustFinish=requiredContinuation;requiredContinuation=-1;
+                if(slotIndex+1<spans.size()){
+                    float nextWidth=spans.get(slotIndex+1).width()-dp(1);
+                    CutoutWordSplit.Split split=CutoutWordSplit.find(text,pos,paraEnd,r-x,nextWidth,
+                        graphemes::following,(a,b)->paint.measureText(text,a,b));
+                    if(split!=null&&split.cut()>=mustFinish){
+                        fit=new Fit(split.cut(),false);requiredContinuation=split.wordEnd();
+                    }else fit=fitBeforeHole(pos,paraEnd,r-x);
+                }else fit=fit(pos,paraEnd,r-x,full);
+                // The preceding slot only splits a word if this slot can hold its tail.
+                // Do not let the line-break iterator move that tail to another row.
+                if(mustFinish>fit.end()&&mustFinish<=paraEnd&&paint.measureText(text,pos,mustFinish)<=r-x){
+                    fit=new Fit(mustFinish,false);requiredContinuation=-1;
+                }
                 int end=fit.end();
                 if(end<=pos) continue;
                 int visible=trimEnd(pos,end);
@@ -477,6 +522,7 @@ final class ReaderView extends View {
         if(profile==null) return;
         canvas.drawColor(profile.bg);
         ensurePage();
+        paint.setColor(Color.rgb(profile.gray,profile.gray,profile.gray));
         if(dragging) {
             canvas.save();
             // The camera is a fixed physical exclusion region while the text moves.
@@ -597,17 +643,27 @@ final class ReaderView extends View {
     private float span(MotionEvent e){
         return (float)Math.hypot(e.getX(0)-e.getX(1),e.getY(0)-e.getY(1));
     }
+    private void changeGray(float upwardPixels){
+        if(profile==null)return;
+        grayValue=FontGrayGesture.adjust(grayValue,upwardPixels,getHeight());
+        int gray=Math.round(grayValue);
+        if(gray!=profile.gray){profile.gray=gray;invalidate();}
+    }
+    private void finishGray(){
+        if(grayDragging&&profile!=null)listener.fontGrayChanged(profile.gray);
+        grayDragging=false;grayCandidate=false;
+    }
     private void finishPinch(){
         if(!pinching)return;
         pinching=false;resetPageIndex();listener.fontSizeChanged(profile.size);
     }
     @Override public boolean onTouchEvent(MotionEvent event) {
         int action=event.getActionMasked();
-        if(action==MotionEvent.ACTION_DOWN){multiTouch=false;pinching=false;}
+        if(action==MotionEvent.ACTION_DOWN){multiTouch=false;pinching=false;finishGray();}
         if(action==MotionEvent.ACTION_POINTER_DOWN){
             if(!multiTouch){
                 MotionEvent cancel=MotionEvent.obtain(event);cancel.setAction(MotionEvent.ACTION_CANCEL);
-                gestures.onTouchEvent(cancel);cancel.recycle();endScroll();
+                gestures.onTouchEvent(cancel);cancel.recycle();finishGray();endScroll();
                 multiTouch=true;
                 if(profile!=null&&event.getPointerCount()==2){
                     pinchSpan=span(event);pinchSize=profile.size;pinching=true;
@@ -627,7 +683,7 @@ final class ReaderView extends View {
             return true;
         }
         boolean handled=gestures.onTouchEvent(event);
-        if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL)endScroll();
+        if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){finishGray();endScroll();}
         return handled||dragging||action==MotionEvent.ACTION_UP;
     }
     @Override public boolean performClick() { super.performClick(); return true; }

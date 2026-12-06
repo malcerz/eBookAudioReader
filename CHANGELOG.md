@@ -87,3 +87,6 @@ Aktualizator GitHub Releases: manifest update.json generowany z podpisanego APK,
 
 ## 1.0.6
 Microsoft Azure Neural REST TTS (Marek, Zofia, Agnieszka), region i klucz API szyfrowany Android Keystore, lokalny limit znaków 500000/miesiąc UTC, tempo i pitch, bufor audio i przybliżone podświetlanie słów. Benchmark online wyłączony. Instrukcja PL/EN.
+
+## 1.0.7
+Gest przy prawej krawędzi: regulacja jasności czcionki 0–255 w aktywnym profilu, bez zmiany tła i jasności ekranu. Rozdzielanie słów przez wycięcie aparatu w tym samym wierszu bez dywizu i reguł sylabicznych, jeżeli dalsza część mieści się w następnym obszarze. Aktualizacja instrukcji PL/EN i testy.
