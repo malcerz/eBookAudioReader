@@ -69,14 +69,14 @@ class ReverbEngine(
         Unit
     }
 
-    override fun spokenForm(word: String) = PolishNormalizer.word(PolishNormalizer.clean(word))
+    override fun spokenForm(word: String) = ReverbSpokenText.word(word)
 
     override fun synthesize(text: String, isCancelled: () -> Boolean): Synthesized? {
         if (isCancelled()) return null
         val path = File(context.cacheDir, "reverb-$id-" + (serial + 1) + ".pcm")
         try {
             request(ReverbWorker.SYNTH, Bundle().apply {
-                putString("text", text)
+                putString("text", ReverbSpokenText.compact(text))
                 putFloat("speed", speed)
                 putString("output", path.name)
             }, 180_000)

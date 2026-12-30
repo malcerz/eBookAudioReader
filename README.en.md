@@ -42,7 +42,7 @@ Choose an engine in TTS settings. System TTS uses voices installed in Android. F
 
 The book/play button immediately after the page number starts reading from the current position; tap again to stop. Long press opens the TTS menu, including reading your own typed or pasted text.
 
-Reverb offers CPU INT8 and Vulkan INT4 (requires a compatible GPU and Vulkan driver). Select the model and decoder for your variant. For a custom voice, install the encoder, select a clean WAV sample (3–20 s), enter its exact transcript and a name, then create the voice locally. Use voices you have permission to use. The custom voice encoder runs on CPU. Reverb weights are for non-commercial use (CC BY-NC 4.0).
+Reverb offers CPU INT8 and Vulkan INT4 (requires a compatible GPU and Vulkan driver). Select the model and decoder for your variant. For a custom voice, install the encoder, select a clean WAV sample (3–20 s), enter its exact transcript and a name, then create the voice locally. Use voices you have permission to use. The custom voice encoder runs on CPU. Reverb weights are for non-commercial use (CC BY-NC 4.0). Both CPU and Vulkan suppress dialogue dashes during synthesis, including en and em dashes, without altering book text or the selected voice reference. Signed numbers and hyphens inside words are preserved.
 
 The model benchmark measures synthesis speed and phone energy without playing audio. Unplug the charger and keep screen brightness constant. The thread benchmark compares CPU configurations; it does not apply to Vulkan.
 

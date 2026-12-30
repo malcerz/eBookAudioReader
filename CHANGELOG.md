@@ -90,3 +90,6 @@ Microsoft Azure Neural REST TTS (Marek, Zofia, Agnieszka), region i klucz API sz
 
 ## 1.0.7
 Gest przy prawej krawędzi: regulacja jasności czcionki 0–255 w aktywnym profilu, bez zmiany tła i jasności ekranu. Rozdzielanie słów przez wycięcie aparatu w tym samym wierszu bez dywizu i reguł sylabicznych, jeżeli dalsza część mieści się w następnym obszarze. Aktualizacja instrukcji PL/EN i testy.
+
+## 1.0.8
+Reverb CPU i Vulkan: samodzielne myślniki, półpauzy i pauzy dialogowe pomijane przed syntezą. Obsługa myślnika przyklejonego do początku słowa. Zachowane minusy liczbowe i łączniki w wyrazach złożonych, oryginalny tekst, offsety i jedna referencja głosu. Testy normalizacji, instrukcje PL/EN.

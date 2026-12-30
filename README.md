@@ -42,7 +42,7 @@ W ustawieniach TTS wybierz silnik. Systemowy TTS korzysta z głosów zainstalowa
 
 Przycisk książki z symbolem Play tuż za numerem strony rozpoczyna czytanie od bieżącego miejsca; ponowne dotknięcie zatrzymuje. Przytrzymaj go, aby otworzyć menu TTS, w tym czytanie własnego wpisanego lub wklejonego tekstu.
 
-Reverb oferuje CPU INT8 oraz Vulkan INT4 (wymaga kompatybilnego GPU i sterownika Vulkan). Wybierz model i dekoder odpowiednie dla wariantu. Własny głos: zainstaluj enkoder, wskaż czystą próbkę WAV (3–20 s), podaj dokładną transkrypcję i nazwę, a następnie utwórz głos lokalnie. Używaj głosów, do których masz zgodę. Enkoder własnego głosu działa na CPU. Wagi Reverb są przeznaczone do użytku niekomercyjnego (CC BY-NC 4.0).
+Reverb oferuje CPU INT8 oraz Vulkan INT4 (wymaga kompatybilnego GPU i sterownika Vulkan). Wybierz model i dekoder odpowiednie dla wariantu. Własny głos: zainstaluj enkoder, wskaż czystą próbkę WAV (3–20 s), podaj dokładną transkrypcję i nazwę, a następnie utwórz głos lokalnie. Używaj głosów, do których masz zgodę. Enkoder własnego głosu działa na CPU. Wagi Reverb są przeznaczone do użytku niekomercyjnego (CC BY-NC 4.0). Reverb CPU i Vulkan pomijają myślniki dialogowe w syntezie (także półpauzy i pauzy), bez zmiany tekstu książki ani wybranej referencji głosu. Minus przy liczbach i łączniki wewnątrz słów pozostają.
 
 Benchmark modelu mierzy szybkość syntezy i energię telefonu bez odtwarzania dźwięku. Odłącz ładowarkę i zachowaj stałą jasność ekranu. Benchmark wątków porównuje konfiguracje CPU; nie dotyczy Vulkan.
 
